@@ -31,21 +31,21 @@ class GradingTests(unittest.TestCase):
         self.assertLess(g.base, 100)
         self.assertEqual(g.score, g.base)
 
-    def test_items_bonus_and_miss_penalty(self) -> None:
+    def test_items_all_or_nothing(self) -> None:
         clean = grade_clear(
             steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
             items_collected=3, items_total=3,
         )
-        self.assertEqual(clean.item_bonus, 15)
+        self.assertEqual(clean.item_bonus, 10)
         self.assertEqual(clean.item_miss_penalty, 0)
-        self.assertEqual(clean.score, 100)  # 100+15 capped
+        self.assertEqual(clean.score, 100)  # 100+10 capped
         missed = grade_clear(
             steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
             items_collected=1, items_total=3,
         )
-        self.assertEqual(missed.item_bonus, 5)
-        self.assertEqual(missed.item_miss_penalty, 16)
-        self.assertEqual(missed.score, 89)  # 100+5-16
+        self.assertEqual(missed.item_bonus, 0)
+        self.assertEqual(missed.item_miss_penalty, 5)
+        self.assertEqual(missed.score, 95)  # 100-5 flat
 
 
 class TrapRewardTests(unittest.TestCase):

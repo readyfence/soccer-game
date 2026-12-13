@@ -173,7 +173,8 @@ public final class SelfChecks {
             RunGrade trapped = RunGrade.grade(10, 10, 0, 2);
             RunGrade waste = RunGrade.grade(20, 10, 5, 0);
             RunGrade deadEnd = RunGrade.grade(10, 10, 0, 0, 2);
-            RunGrade vacuum = RunGrade.grade(10, 10, 0, 0, 0, 2, 3);
+            RunGrade vacuumMiss = RunGrade.grade(10, 10, 0, 0, 0, 2, 3);
+            RunGrade vacuumClean = RunGrade.grade(10, 10, 0, 0, 0, 3, 3);
             return perfect.score == 100
                     && trapped.score == 80
                     && trapped.trapPenalty == 20
@@ -181,9 +182,12 @@ public final class SelfChecks {
                     && waste.revisitPenalty > 0
                     && deadEnd.deadEndPenalty == 10
                     && deadEnd.score == 90
-                    && vacuum.itemBonus == 10
-                    && vacuum.itemMissPenalty == 8
-                    && vacuum.score == 100; // 100 +10 -8 capped
+                    && vacuumMiss.itemBonus == 0
+                    && vacuumMiss.itemMissPenalty == 5
+                    && vacuumMiss.score == 95
+                    && vacuumClean.itemBonus == 10
+                    && vacuumClean.itemMissPenalty == 0
+                    && vacuumClean.score == 100; // 100+10 capped
         });
         check("simulated camera photographs landmarks", () -> {
             Maze m = MazeGenerator.generate(15, 13, 42L);

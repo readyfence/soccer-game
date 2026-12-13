@@ -4,7 +4,7 @@ Honest school grading for ORION clears.
 100 is hard: needs a shortest-path clear, no wasted revisits, no pits,
 no dead-end re-entries, and a clean vacuum job.
 Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
-Items: +5 each collected (cap +20), −8 each left behind.
+Vacuum (all-or-nothing): +10 if every crumb is collected, else −5 flat.
 """
 
 from __future__ import annotations
@@ -81,8 +81,16 @@ def grade_clear(
     dead_end_penalty = min(25, dead_n * 5)
     collected = max(0, int(items_collected))
     total = max(0, int(items_total))
-    item_bonus = min(20, collected * 5)
-    item_miss_penalty = max(0, total - collected) * 8
+    # All-or-nothing vacuum chore: clean sweep +10, anything left −5 flat.
+    if total <= 0:
+        item_bonus = 0
+        item_miss_penalty = 0
+    elif collected >= total:
+        item_bonus = 10
+        item_miss_penalty = 0
+    else:
+        item_bonus = 0
+        item_miss_penalty = 5
     score = max(
         0,
         min(100, base - revisit_penalty - trap_penalty - dead_end_penalty + item_bonus - item_miss_penalty),

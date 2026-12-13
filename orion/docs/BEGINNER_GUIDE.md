@@ -99,8 +99,7 @@ Two overlays sit on top of the maze letters (they are **not** walls):
 Debris never sits on pit cells (`T`). The brain tries to vacuum known crumbs **before** finishing at `E`. School grade:
 
 - pits still −10 each
-- each crumb collected: **+5** (cap +20)
-- each crumb left behind: **−8**
+- vacuum is all-or-nothing: **+10** if every crumb is scooped, else **−5** flat
 
 ## Step 7 — Mission control
 

@@ -37,7 +37,7 @@ Mazes get a few seeded crumbs / dust piles on open floor (never on pits). ORION'
 1. ORION **walks onto** the cell, or
 2. ORION faces a neighboring pile and runs the `VACUUM` action.
 
-The brain remembers where crumbs were seen and tries to collect them **before** racing to the exit. Leaving crumbs behind costs school points.
+The brain remembers where crumbs were seen and tries to collect them **before** racing to the exit. School grade is all-or-nothing: +10 for a clean sweep, −5 if any crumb is left behind.
 
 ## Live maze snapshot
 

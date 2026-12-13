@@ -6,7 +6,7 @@ package orion.maze;
  * {@code 100} is hard: needs a shortest-path clear with no wasted revisits,
  * no pits, no dead-end re-entries, and a clean vacuum job.
  * Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
- * Items: +5 each collected (cap +20), −8 each left behind.
+ * Vacuum is all-or-nothing: +10 if every crumb is collected, else −5 flat.
  */
 public final class RunGrade {
     public final int base;
@@ -69,9 +69,9 @@ public final class RunGrade {
         this.deadEndPenalty = Math.min(25, this.deadEndReentries * 5);
         this.itemsCollected = Math.max(0, itemsCollected);
         this.itemsTotal = Math.max(0, itemsTotal);
-        int missed = Math.max(0, this.itemsTotal - this.itemsCollected);
-        this.itemBonus = Math.min(20, this.itemsCollected * 5);
-        this.itemMissPenalty = missed * 8;
+        int[] vacuum = vacuumAdjust(this.itemsCollected, this.itemsTotal);
+        this.itemBonus = vacuum[0];
+        this.itemMissPenalty = vacuum[1];
         this.steps = Math.max(0, steps);
         this.shortest = Math.max(1, shortest);
         this.wastedRevisits = Math.max(0, wastedRevisits);
@@ -99,8 +99,9 @@ public final class RunGrade {
         int deadPenalty = Math.min(25, Math.max(0, deadEndReentries) * 5);
         int collected = Math.max(0, itemsCollected);
         int total = Math.max(0, itemsTotal);
-        int itemBonus = Math.min(20, collected * 5);
-        int itemMiss = Math.max(0, total - collected) * 8;
+        int[] vacuum = vacuumAdjust(collected, total);
+        int itemBonus = vacuum[0];
+        int itemMiss = vacuum[1];
         int score = Math.max(0, Math.min(100,
                 base - revisitPenalty - trapPenalty - deadPenalty + itemBonus - itemMiss));
         return new RunGrade(
@@ -122,6 +123,17 @@ public final class RunGrade {
 
     public static RunGrade grade(int steps, int shortest, int wastedRevisits, int trapHits) {
         return grade(steps, shortest, wastedRevisits, trapHits, 0, 0, 0);
+    }
+
+    /** {@code [bonus, missPenalty]} — all crumbs = +10, otherwise −5 flat (0/0 when none). */
+    private static int[] vacuumAdjust(int collected, int total) {
+        if (total <= 0) {
+            return new int[] {0, 0};
+        }
+        if (collected >= total) {
+            return new int[] {10, 0};
+        }
+        return new int[] {0, 5};
     }
 
     public String logLine() {
