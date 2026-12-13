@@ -1,0 +1,67 @@
+# ORION — Autonomous Maze-Solving Robot (Simulation)
+
+ORION explores a grid maze with **no real hardware**.  
+**Java** draws the maze, animates the robot, and runs the mission.  
+**Python** remembers what it saw, scores moves, and chooses actions with Q-learning.
+
+## Project layout
+
+```
+orion/
+  java/src/orion/     World, sensors, motors, dashboard, mission
+  python/brain/       Memory, rewards, Q-learning, decision server
+```
+
+| Module | Language | Job |
+|--------|----------|-----|
+| `maze/` | Java | The grid walls, start, and exit |
+| `robot/` | Java | Position and heading (N/E/S/W) |
+| `motors/` | Java | Simulated left/right drive |
+| `sensors/` | Java | Distance to walls in cells |
+| `mapping/` | Java | Cells ORION has seen |
+| `navigation/` | Java | Talks to the Python brain |
+| `mission/` | Java | Sense → ask brain → move loop |
+| `dashboard/` | Java | Swing window + reward graph |
+| `brain/` | Python | Memory, rewards, Q-learning, server |
+
+## How the two programs talk
+
+1. Java sends one JSON **observation** per step (position, heading, sensor readings).
+2. Python replies with one JSON **action** (`FORWARD`, `TURN_LEFT`, `TURN_RIGHT`, `STOP`) plus reward info.
+
+Default port: **8765** on `localhost`.
+
+## Run (two terminals)
+
+**Terminal 1 — Python brain**
+
+```bash
+cd orion/python
+python3 -m brain.server
+```
+
+**Terminal 2 — Java world + dashboard**
+
+```bash
+cd orion/java
+javac -d out $(find src -name '*.java')
+java -cp out orion.Main
+```
+
+Optional flags for Java:
+
+```bash
+java -cp out orion.Main --host 127.0.0.1 --port 8765 --episodes 20 --delay 80
+```
+
+## What you should see
+
+- A Swing window with the maze, robot, explored cells, step count, and a reward graph.
+- In the Python terminal: episode summaries as ORION learns.
+- Over many episodes, ORION usually reaches the exit in fewer steps.
+
+## Beginner ideas to try next
+
+- Change the maze layout in `Maze.java`.
+- Tweak reward numbers in `python/brain/rewards.py`.
+- Change exploration rate `epsilon` in `q_learning.py`.
