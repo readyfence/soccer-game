@@ -70,32 +70,62 @@ public class Maze {
     }
 
     /**
-     * Easy beginner maze (default): short path, only a couple of walls.
+     * Easy beginner maze (default): short path with one dead-end spur.
      * Look for the moving dot 'o' when running with --terminal.
+     * Matches curriculum level2-spur.
      */
     public static Maze easyMaze() {
         return new Maze(new String[] {
             "#######",
             "#S....#",
-            "#.##..#",
-            "#....E#",
+            "#.###.#",
+            "#...#.#",
+            "###.#E#",
             "#######"
         });
     }
 
-    /** Slightly harder practice maze with more corridors. */
+    /**
+     * Harder practice maze with branching corridors and wrong turns.
+     * Matches curriculum level4-branches.
+     */
     public static Maze smallPracticeMaze() {
         return new Maze(new String[] {
-            "#########",
-            "#S..#...#",
-            "#.#.#.#.#",
-            "#.#...#.#",
-            "#.#####.#",
-            "#.......#",
-            "###.#.###",
-            "#....E..#",
-            "#########"
+            "###########",
+            "#S..#.....#",
+            "###.#.###.#",
+            "#...#...#.#",
+            "#.#####.#.#",
+            "#.....#...#",
+            "###.#.###.#",
+            "#...#....E#",
+            "###########"
         });
+    }
+
+    /** True if there is any walkable path from START to EXIT (BFS). */
+    public boolean hasPathStartToExit() {
+        boolean[][] seen = new boolean[height][width];
+        java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+        q.add(new int[] {startX, startY});
+        seen[startY][startX] = true;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!q.isEmpty()) {
+            int[] cur = q.removeFirst();
+            if (cur[0] == exitX && cur[1] == exitY) {
+                return true;
+            }
+            for (int[] d : dirs) {
+                int nx = cur[0] + d[0];
+                int ny = cur[1] + d[1];
+                if (!isWalkable(nx, ny) || seen[ny][nx]) {
+                    continue;
+                }
+                seen[ny][nx] = true;
+                q.add(new int[] {nx, ny});
+            }
+        }
+        return false;
     }
 
     /** Pick a built-in maze by name: easy (default) or hard. */

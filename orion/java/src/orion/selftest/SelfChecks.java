@@ -54,21 +54,53 @@ public final class SelfChecks {
             boolean advanced = c.recordEpisode(false, 3);
             return !advanced && c.getLevelIndex() == 0 && c.getStreak() == 0;
         });
-        check("curriculum does not advance on slow exit", () -> {
+        check("curriculum advances on first exit even if slow", () -> {
             Curriculum c = Curriculum.defaultCurriculum();
             int limit = c.current().getMasteryStepLimit();
-            boolean advanced = c.recordEpisode(true, limit + 5);
-            return !advanced && c.getStreak() == 0;
-        });
-        check("curriculum advances only after streak of fast exits", () -> {
-            Curriculum c = Curriculum.defaultCurriculum();
-            int need = c.current().getMasteryStreakNeeded();
-            int limit = c.current().getMasteryStepLimit();
-            boolean advanced = false;
-            for (int i = 0; i < need; i++) {
-                advanced = c.recordEpisode(true, Math.max(1, limit - 1));
-            }
+            boolean advanced = c.recordEpisode(true, limit + 50);
             return advanced && c.getLevelIndex() == 1;
+        });
+        check("curriculum advances as soon as ORION solves the maze", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            boolean advanced = c.recordEpisode(true, 3);
+            return advanced && c.getLevelIndex() == 1
+                    && c.current().getName().equals("level2-spur");
+        });
+        check("curriculum resetToStart returns to level 1", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            c.recordEpisode(true, 3);
+            c.resetToStart();
+            return c.getLevelIndex() == 0 && c.getStreak() == 0
+                    && c.current().getName().equals("level1-open");
+        });
+        check("solving hardest maze marks curriculum complete", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            // Climb to last level by solving each once.
+            while (c.hasNext()) {
+                if (!c.recordEpisode(true, 5)) {
+                    return false;
+                }
+            }
+            boolean advanced = c.recordEpisode(true, 5);
+            return !advanced && c.isComplete();
+        });
+        check("hard-tier restart skips easy mazes", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            c.resetToHardPractice();
+            return c.getLevelIndex() == MazeLevel.hardPracticeStartIndex()
+                    && c.current().getIndex() >= 5;
+        });
+        check("levels 7-9 are larger than level 6", () -> {
+            MazeLevel[] levels = MazeLevel.curriculum();
+            Maze l6 = null;
+            Maze last = levels[levels.length - 1].getMaze();
+            for (MazeLevel level : levels) {
+                if (level.getName().equals("level6-labyrinth")) {
+                    l6 = level.getMaze();
+                }
+            }
+            return l6 != null
+                    && last.getWidth() * last.getHeight() > l6.getWidth() * l6.getHeight();
         });
         check("all curriculum mazes parse", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
@@ -79,11 +111,25 @@ public final class SelfChecks {
             }
             return true;
         });
-        check("level1 is smaller than level5", () -> {
+        check("every curriculum maze has a path from START to EXIT", () -> {
+            for (MazeLevel level : MazeLevel.curriculum()) {
+                if (!level.getMaze().hasPathStartToExit()) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        check("level1 is smaller than hardest level", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();
             Maze a = levels[0].getMaze();
             Maze b = levels[levels.length - 1].getMaze();
             return a.getWidth() * a.getHeight() < b.getWidth() * b.getHeight();
+        });
+        check("harder levels introduce more wall cells than level1", () -> {
+            MazeLevel[] levels = MazeLevel.curriculum();
+            int walls1 = countWalls(levels[0].getMaze());
+            int wallsHard = countWalls(levels[levels.length - 1].getMaze());
+            return wallsHard > walls1;
         });
 
         System.out.println();
@@ -91,6 +137,18 @@ public final class SelfChecks {
         if (failed > 0) {
             System.exit(1);
         }
+    }
+
+    private static int countWalls(Maze maze) {
+        int walls = 0;
+        for (int y = 0; y < maze.getHeight(); y++) {
+            for (int x = 0; x < maze.getWidth(); x++) {
+                if (maze.isWall(x, y)) {
+                    walls += 1;
+                }
+            }
+        }
+        return walls;
     }
 
     private interface Cond {

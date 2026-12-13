@@ -31,8 +31,8 @@ class QLearningAgent:
         alpha: float = 0.45,
         gamma: float = 0.95,
         epsilon: float = 0.35,
-        epsilon_decay: float = 0.94,
-        epsilon_min: float = 0.02,
+        epsilon_decay: float = 0.95,
+        epsilon_min: float = 0.05,
     ) -> None:
         self.alpha = alpha
         self.gamma = gamma

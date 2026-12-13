@@ -99,7 +99,9 @@ def decide(
     agent: QLearningAgent,
     observation: dict,
     visited: set[tuple[int, int]] | None = None,
+    *,
+    avoid_revisits: bool = True,
 ) -> str:
     state = make_state(observation)
-    actions = suggest_actions(observation, visited, avoid_revisits=True)
+    actions = suggest_actions(observation, visited, avoid_revisits=avoid_revisits)
     return agent.choose_action(state, actions)

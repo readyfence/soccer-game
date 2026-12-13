@@ -55,10 +55,22 @@ public class MissionControl {
         running = false;
     }
 
+    /**
+     * Run training episodes.
+     *
+     * @param episodeCount how many episodes to run; use {@code <= 0} for forever
+     *                     (until {@link #stop()} is called)
+     */
     public void runEpisodes(int episodeCount) throws Exception {
         running = true;
+        boolean forever = episodeCount <= 0;
         dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
-        for (int episode = 1; episode <= episodeCount && running; episode++) {
+        if (forever) {
+            System.out.println("[mission] Forever mode — will keep running until Stop.");
+            dashboard.appendLog("Forever mode — keeps running until Stop");
+            dashboard.setStatus("Running forever");
+        }
+        for (int episode = 1; running && (forever || episode <= episodeCount); episode++) {
             EpisodeResult result = runOneEpisode(episode);
             if (result.reachedExit) {
                 String clearMsg = "ORION GOT THROUGH OK — episode " + episode
@@ -78,21 +90,35 @@ public class MissionControl {
                 boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
                 dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
                 if (advanced) {
-                    // Only happens after enough successful exits on the current maze.
+                    // Happens on the first successful exit — immediately make it harder.
                     world.load(curriculum.current());
-                    dashboard.appendLog("Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    dashboard.appendLog("Solved it! HARDER NOW → " + world.getLevel().getName());
                     dashboard.appendLog(curriculum.statusLine());
                     dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
-                    System.out.println("[mission] Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    System.out.println("[mission] Solved it! HARDER NOW → " + world.getLevel().getName());
                     System.out.println("[mission] " + curriculum.statusLine());
                     world.getMaze().printToTerminal();
                     System.out.println();
                 } else if (curriculum.isComplete()) {
-                    dashboard.appendLog("Curriculum complete — hardest maze mastered!");
-                    dashboard.setStatus("Curriculum complete");
-                    System.out.println("[mission] Curriculum complete — hardest maze mastered!");
-                    break;
+                    // Do NOT drop back to easy level-1 — jump to the hard tier and climb again.
+                    curriculum.resetToHardPractice();
+                    world.load(curriculum.current());
+                    dashboard.appendLog("Hardest maze solved — hard-tier restart at "
+                            + world.getLevel().getName());
+                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                    dashboard.setStatus("Hard-tier restart");
+                    System.out.println(
+                            "[mission] Hardest maze solved — hard-tier restart at "
+                                    + world.getLevel().getName()
+                                    + " (skipping easy mazes)"
+                    );
+                    System.out.println("[mission] " + curriculum.statusLine());
+                    world.getMaze().printToTerminal();
+                    System.out.println();
                 }
+            }
+            if (forever && episode % 50 == 0) {
+                System.out.println("[mission] Still running — episode " + episode + " (forever mode)");
             }
         }
         if (running) {

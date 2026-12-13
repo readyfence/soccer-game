@@ -44,6 +44,7 @@ class BrainSession:
         self.episode_results: list[dict[str, Any]] = []
         self.current_level = "default"
         self.episode_finished = True
+        self.fail_streak = 0
 
         if self.persist and self.agent.load(self.q_path):
             print(
@@ -75,6 +76,9 @@ class BrainSession:
         self.episode_results.append(result)
         if reached_exit:
             self.successful_completions += 1
+            self.fail_streak = 0
+        else:
+            self.fail_streak += 1
         self.lifetime_reward += self.total_reward
         self.episode_finished = True
         self._print_learning_curve()
@@ -91,8 +95,18 @@ class BrainSession:
             if self.persist:
                 self.agent.save(self.q_path)
         if level != self.current_level and self.current_level != "default":
-            self.agent.epsilon = max(self.agent.epsilon, min(0.35, self.agent.epsilon + 0.12))
+            self.agent.epsilon = max(self.agent.epsilon, min(0.40, self.agent.epsilon + 0.18))
+            self.fail_streak = 0
             print(f"[brain] Level changed {self.current_level} → {level}; epsilon bumped to {self.agent.epsilon:.3f}")
+        # Recovery: after a dry spell of fails, explore more so ORION does not stall.
+        elif self.fail_streak > 0 and self.fail_streak % 5 == 0:
+            before = self.agent.epsilon
+            self.agent.epsilon = max(self.agent.epsilon, min(0.40, self.agent.epsilon + 0.15))
+            if self.agent.epsilon > before + 1e-9:
+                print(
+                    f"[brain] Fail streak {self.fail_streak} — explore more "
+                    f"(epsilon {before:.3f} → {self.agent.epsilon:.3f})"
+                )
         self.current_level = level
         self.memory.reset(episode)
         self.tracker.reset()
@@ -170,7 +184,13 @@ class BrainSession:
             if self.persist:
                 self.agent.save(self.q_path)
         else:
-            command = decide(self.agent, message, visited=self.memory.visited)
+            # After a long fail streak, allow revisits so ORION can escape traps.
+            command = decide(
+                self.agent,
+                message,
+                visited=self.memory.visited,
+                avoid_revisits=self.fail_streak < 8,
+            )
             self.last_state = state
             self.last_action = command
             self.last_x = x
