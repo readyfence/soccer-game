@@ -60,21 +60,21 @@ public class MissionControl {
         dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
         for (int episode = 1; episode <= episodeCount && running; episode++) {
             EpisodeResult result = runOneEpisode(episode);
+            if (result.reachedExit) {
+                String clearMsg = "ORION GOT THROUGH OK — episode " + episode
+                        + " | level " + world.getLevel().getName()
+                        + " | " + result.steps + " steps";
+                System.out.println("*** " + clearMsg + " ***");
+                dashboard.appendLog(clearMsg);
+                dashboard.setStatus("GOT THROUGH OK");
+            } else if (useCurriculum) {
+                System.out.println(
+                        "[mission] Episode " + episode + ": did NOT reach exit — "
+                                + "stay on " + world.getLevel().getName() + " until it gets through."
+                );
+                dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
+            }
             if (useCurriculum && curriculum != null) {
-                if (!result.reachedExit) {
-                    System.out.println(
-                            "[mission] Episode " + episode + ": did NOT reach exit — "
-                                    + "stay on " + world.getLevel().getName() + " until it gets through."
-                    );
-                    dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
-                } else {
-                    String clearMsg = "ORION GOT THROUGH OK — episode " + episode
-                            + " | level " + world.getLevel().getName()
-                            + " | " + result.steps + " steps";
-                    System.out.println("*** " + clearMsg + " ***");
-                    dashboard.appendLog(clearMsg);
-                    dashboard.setStatus("GOT THROUGH OK");
-                }
                 boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
                 dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
                 if (advanced) {
@@ -116,7 +116,8 @@ public class MissionControl {
         dashboard.refresh(
                 world.getMaze(), world.getRobot(), world.getMap(), 0, 0.0,
                 "Episode " + episode + " started",
-                resetReply.epsilon, resetReply.qStates, resetReply.updates
+                resetReply.epsilon, resetReply.qStates, resetReply.updates,
+                resetReply.lifetimeReward, resetReply.completions
         );
         terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
 
@@ -146,7 +147,10 @@ public class MissionControl {
                     bumped,
                     step,
                     levelName,
-                    levelIndex
+                    levelIndex,
+                    world.getMaze().getExitX(),
+                    world.getMaze().getExitY(),
+                    maxSteps
             );
 
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
@@ -155,10 +159,10 @@ public class MissionControl {
                 finishedSteps = step;
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
-                        reply.epsilon, reply.qStates, reply.updates
+                        reply.epsilon, reply.qStates, reply.updates, reply.lifetimeReward, reply.completions
                 );
                 dashboard.recordReward(reply.reward);
-                dashboard.endEpisode(episode, step, reply.totalReward, reachedExit);
+                dashboard.endEpisode(episode, step, reply.totalReward, reachedExit, reply.lifetimeReward, reply.completions);
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
                 terminalDot.showDone(reachedExit, step);
                 break;
@@ -172,7 +176,7 @@ public class MissionControl {
 
             dashboard.refresh(
                     world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
-                    reply.epsilon, reply.qStates, reply.updates
+                    reply.epsilon, reply.qStates, reply.updates, reply.lifetimeReward, reply.completions
             );
             dashboard.recordReward(reply.reward);
             terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
@@ -190,16 +194,23 @@ public class MissionControl {
                         bumped,
                         step,
                         levelName,
-                        levelIndex
+                        levelIndex,
+                        world.getMaze().getExitX(),
+                        world.getMaze().getExitY(),
+                        maxSteps
                 );
                 reachedExit = true;
                 finishedSteps = step;
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
-                        finalReply.epsilon, finalReply.qStates, finalReply.updates
+                        finalReply.epsilon, finalReply.qStates, finalReply.updates,
+                        finalReply.lifetimeReward, finalReply.completions
                 );
                 dashboard.recordReward(finalReply.reward);
-                dashboard.endEpisode(episode, step, finalReply.totalReward, true);
+                dashboard.endEpisode(
+                        episode, step, finalReply.totalReward, true,
+                        finalReply.lifetimeReward, finalReply.completions
+                );
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
                 terminalDot.showDone(true, step);
                 break;
@@ -207,7 +218,10 @@ public class MissionControl {
 
             if (step == maxSteps) {
                 finishedSteps = step;
-                dashboard.endEpisode(episode, step, reply.totalReward, false);
+                dashboard.endEpisode(
+                        episode, step, reply.totalReward, false,
+                        reply.lifetimeReward, reply.completions
+                );
                 terminalDot.showDone(false, step);
             }
 

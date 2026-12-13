@@ -42,6 +42,8 @@ public class Dashboard {
     private final JLabel episodeLabel;
     private final JLabel stepLabel;
     private final JLabel rewardLabel;
+    private final JLabel lifetimeLabel;
+    private final JLabel completionsLabel;
     private final JLabel visitedLabel;
     private final JLabel epsilonLabel;
     private final JLabel qStatesLabel;
@@ -65,7 +67,9 @@ public class Dashboard {
         levelLabel = statLabel("Level: -");
         episodeLabel = statLabel("Episode: -");
         stepLabel = statLabel("Step: 0");
-        rewardLabel = statLabel("Total reward: 0.0");
+        rewardLabel = statLabel("Episode reward: 0.0");
+        lifetimeLabel = statLabel("Lifetime reward: 0.0");
+        completionsLabel = statLabel("Completions: 0");
         visitedLabel = statLabel("Visited: 0");
         epsilonLabel = statLabel("Explore ε: -");
         qStatesLabel = statLabel("Q-states: 0");
@@ -79,6 +83,8 @@ public class Dashboard {
         stats.add(episodeLabel);
         stats.add(stepLabel);
         stats.add(rewardLabel);
+        stats.add(lifetimeLabel);
+        stats.add(completionsLabel);
         stats.add(visitedLabel);
         stats.add(epsilonLabel);
         stats.add(qStatesLabel);
@@ -156,21 +162,37 @@ public class Dashboard {
         SwingUtilities.invokeLater(() -> {
             episodeLabel.setText("Episode: " + episode);
             stepLabel.setText("Step: 0");
-            rewardLabel.setText("Total reward: 0.0");
+            rewardLabel.setText("Episode reward: 0.0");
             graphPanel.clearEpisodeRewards();
             appendLog("Episode " + episode + " — " + (message == null || message.isBlank() ? "reset" : message));
         });
     }
 
     public void endEpisode(int episode, int steps, double totalReward, boolean reachedExit) {
+        endEpisode(episode, steps, totalReward, reachedExit, 0.0, 0);
+    }
+
+    public void endEpisode(
+            int episode,
+            int steps,
+            double totalReward,
+            boolean reachedExit,
+            double lifetimeReward,
+            int completions
+    ) {
         SwingUtilities.invokeLater(() -> {
+            lifetimeLabel.setText(String.format("Lifetime reward: %.1f", lifetimeReward));
+            completionsLabel.setText("Completions: " + completions);
             if (reachedExit) {
                 appendLog(String.format(
-                        "ORION GOT THROUGH OK — episode %d in %d steps (reward %.1f)",
-                        episode, steps, totalReward
+                        "ORION GOT THROUGH OK — episode %d in %d steps (reward %.1f) | lifetime %.1f | clears %d",
+                        episode, steps, totalReward, lifetimeReward, completions
                 ));
             } else {
-                appendLog(String.format("Episode %d ended in %d steps (no exit, reward %.1f)", episode, steps, totalReward));
+                appendLog(String.format(
+                        "Episode %d ended in %d steps (no exit, reward %.1f)",
+                        episode, steps, totalReward
+                ));
             }
             graphPanel.commitEpisode(totalReward);
         });
@@ -181,7 +203,7 @@ public class Dashboard {
     }
 
     public void refresh(Maze maze, Robot robot, OccupancyMap map, int step, double totalReward, String lastCommand) {
-        refresh(maze, robot, map, step, totalReward, lastCommand, 0.0, 0, 0);
+        refresh(maze, robot, map, step, totalReward, lastCommand, 0.0, 0, 0, 0.0, 0);
     }
 
     public void refresh(
@@ -195,6 +217,22 @@ public class Dashboard {
             int qStates,
             int updates
     ) {
+        refresh(maze, robot, map, step, totalReward, lastCommand, epsilon, qStates, updates, 0.0, 0);
+    }
+
+    public void refresh(
+            Maze maze,
+            Robot robot,
+            OccupancyMap map,
+            int step,
+            double totalReward,
+            String lastCommand,
+            double epsilon,
+            int qStates,
+            int updates,
+            double lifetimeReward,
+            int completions
+    ) {
         // Copy primitive state so the EDT paint does not race the mission thread.
         final int rx = robot.getX();
         final int ry = robot.getY();
@@ -204,7 +242,9 @@ public class Dashboard {
 
         SwingUtilities.invokeLater(() -> {
             stepLabel.setText("Step: " + step);
-            rewardLabel.setText(String.format("Total reward: %.1f", totalReward));
+            rewardLabel.setText(String.format("Episode reward: %.1f", totalReward));
+            lifetimeLabel.setText(String.format("Lifetime reward: %.1f", lifetimeReward));
+            completionsLabel.setText("Completions: " + completions);
             visitedLabel.setText("Visited: " + visited);
             epsilonLabel.setText(String.format("Explore ε: %.2f", epsilon));
             qStatesLabel.setText("Q-states: " + qStates + "  (updates " + updates + ")");
@@ -435,7 +475,7 @@ public class Dashboard {
             setBackground(new Color(28, 32, 40));
             setBorder(BorderFactory.createTitledBorder(
                     BorderFactory.createLineBorder(new Color(70, 80, 100)),
-                    "Rewards"
+                    "Learning progress (rewards)"
             ));
         }
 

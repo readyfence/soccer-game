@@ -56,7 +56,7 @@ public class BrainClient implements AutoCloseable {
             boolean bumped,
             int step
     ) throws IOException {
-        return sendObservation(x, y, heading, front, left, right, atExit, bumped, step, "default", 0);
+        return sendObservation(x, y, heading, front, left, right, atExit, bumped, step, "default", 0, -1, -1, 0);
     }
 
     public BrainReply sendObservation(
@@ -72,6 +72,25 @@ public class BrainClient implements AutoCloseable {
             String levelName,
             int levelIndex
     ) throws IOException {
+        return sendObservation(x, y, heading, front, left, right, atExit, bumped, step, levelName, levelIndex, -1, -1, 0);
+    }
+
+    public BrainReply sendObservation(
+            int x,
+            int y,
+            char heading,
+            int front,
+            int left,
+            int right,
+            boolean atExit,
+            boolean bumped,
+            int step,
+            String levelName,
+            int levelIndex,
+            int exitX,
+            int exitY,
+            int maxSteps
+    ) throws IOException {
         String json = "{"
                 + "\"type\":\"observation\","
                 + "\"x\":" + x + ","
@@ -84,7 +103,10 @@ public class BrainClient implements AutoCloseable {
                 + "\"bumped\":" + bumped + ","
                 + "\"step\":" + step + ","
                 + "\"level\":\"" + escape(levelName) + "\","
-                + "\"level_index\":" + levelIndex
+                + "\"level_index\":" + levelIndex + ","
+                + "\"exit_x\":" + exitX + ","
+                + "\"exit_y\":" + exitY + ","
+                + "\"max_steps\":" + maxSteps
                 + "}";
         return request(json);
     }
@@ -173,6 +195,8 @@ public class BrainClient implements AutoCloseable {
         public final int qStates;
         public final int updates;
         public final String learning;
+        public final double lifetimeReward;
+        public final int completions;
 
         public BrainReply(
                 String type,
@@ -184,7 +208,9 @@ public class BrainClient implements AutoCloseable {
                 double epsilon,
                 int qStates,
                 int updates,
-                String learning
+                String learning,
+                double lifetimeReward,
+                int completions
         ) {
             this.type = type;
             this.command = command;
@@ -196,6 +222,8 @@ public class BrainClient implements AutoCloseable {
             this.qStates = qStates;
             this.updates = updates;
             this.learning = learning;
+            this.lifetimeReward = lifetimeReward;
+            this.completions = completions;
         }
 
         public static BrainReply parse(String json) {
@@ -209,8 +237,11 @@ public class BrainClient implements AutoCloseable {
             int qStates = (int) extractDouble(json, "q_states", 0.0);
             int updates = (int) extractDouble(json, "updates", 0.0);
             String learning = extractString(json, "learning", "q_learning");
+            double lifetimeReward = extractDouble(json, "lifetime_reward", 0.0);
+            int completions = (int) extractDouble(json, "completions", 0.0);
             return new BrainReply(
-                    type, command, reward, totalReward, done, message, epsilon, qStates, updates, learning
+                    type, command, reward, totalReward, done, message,
+                    epsilon, qStates, updates, learning, lifetimeReward, completions
             );
         }
 

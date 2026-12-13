@@ -1,53 +1,71 @@
 # Reinforcement learning in ORION
 
-ORION already uses **reinforcement learning (RL)**.  
-The specific algorithm is **tabular Q-learning**.
+ORION learns with **tabular Q-learning**. No maze path is hardcoded — the robot only receives rewards and updates a Q-table.
 
-## The idea in one minute
+## Reward table
 
-1. The robot tries an action (`FORWARD`, `TURN_LEFT`, `TURN_RIGHT`).
-2. The world gives a **reward** number (good or bad feedback).
-3. The brain stores: “in this situation, that action was worth about Q.”
-4. Next time, it prefers actions with higher Q values.
-5. Sometimes it still tries something random (`epsilon`) so it can discover better paths.
+| Event | Reward |
+|-------|--------|
+| Reach the exit | **+100** |
+| Discover a new cell | **+3** |
+| Meaningful progress toward the exit | **+5** |
+| Hit a wall | **-10** |
+| Repeating an unproductive movement | **-2** |
+| Unnecessary inactivity | **-3** |
 
-That loop — try → reward → remember → improve — **is** reinforcement learning.
+## What “meaningful progress” means
 
-## Where the code lives
+Progress uses Manhattan distance to the exit as a **shaping signal**.
 
-| Piece | File | Job |
-|-------|------|-----|
-| Rewards | `python/brain/rewards.py` | Score each outcome |
-| Q-table + updates | `python/brain/q_learning.py` | Learn which actions are best |
-| Memory | `python/brain/memory.py` | Track visited cells |
-| Decisions | `python/brain/decisions.py` | Turn sensors into a state key |
-| Server | `python/brain/server.py` | Talk to Java + save learning |
+Important: the bonus is given only when the robot achieves a **new best distance** in the current episode. Moving closer, then away, then closer again does **not** keep farming +5.
 
-Java only **moves** the robot and **shows** the maze.  
-Python **learns**.
+That is **not** a hardcoded solution. It does not tell ORION which turns to take — it only says “getting closer is better.” The policy is still learned by Q-learning.
 
-## Reward cheatsheet
+## Legitimate thinking is not punished
 
-- `-1` each step (encourages shorter paths)
-- `-12` if you bump a wall
-- `+1` for stepping onto a new cell
-- `-0.4` for revisiting a cell (discourages spinning)
-- `+100` for reaching the exit
+Turning once or twice to face a useful direction is normal decision-making.
 
-## Seeing learning happen
+Inactivity (−3) only applies when:
 
-Run many episodes. Watch:
+- the brain sends `STOP` before the exit, or
+- the robot spins in place more than **2** turns in a row
 
-- **steps to exit** usually drop
-- **total reward** usually rises
-- **epsilon (ε)** slowly falls (less random exploring)
-- **Q-states** grow (more situations remembered)
+## How reward exploitation can happen
 
-The Q-table is saved to `orion/python/data/q_table.json` so learning can continue next run.
+Exploitation means finding a loophole that scores points without solving the maze.
 
-Start fresh:
+Examples:
 
-```bash
-cd orion/python
-python3 -m brain.server --fresh
-```
+1. **Exploration farming** — wander forever collecting +3 for every new cell and never finish.  
+2. **Progress oscillation** — move closer for +5, move away, move closer again for another +5.  
+3. **Busy-work loops** — repeat the same turns/forwards to avoid looking “idle” while not improving.  
+4. **Wall tapping** — sometimes bad loops interact with other bonuses; wall hits must stay costly.
+
+## How ORION prevents exploitation
+
+1. **Episode max-step limit** (Java mission loop) — endless wandering is cut off.  
+2. **New-cell bonus once per cell**, plus a soft per-episode cap — cannot infinite-farm exploration.  
+3. **Progress only on new best distance** — oscillation cannot farm +5.  
+4. **Repeat detector** — two-cell ping-pong / repeated action patterns get −2.  
+5. **Inactivity detector** — STOP or excessive spinning gets −3, without punishing 1–2 thinking turns.  
+6. **Large exit bonus (+100)** — finishing dominates any leftover exploration points.  
+7. **Q-learning still chooses actions** — rewards shape learning; they do not inject a path.
+
+## Tracking on the dashboard
+
+- Episode reward  
+- Lifetime (cumulative) reward  
+- Successful maze completions  
+- Explore ε and Q-states  
+- Reward graph over steps / episodes  
+
+## Files
+
+| File | Role |
+|------|------|
+| `python/brain/rewards.py` | Reward math + anti-exploit detectors |
+| `python/brain/q_learning.py` | Q-table update / epsilon-greedy |
+| `python/brain/decisions.py` | State keys + avoid revisiting cells |
+| `python/brain/server.py` | Training loop + lifetime stats |
+| `java/.../MissionControl.java` | Max steps + curriculum |
+| `java/.../Dashboard.java` | Learning progress display |

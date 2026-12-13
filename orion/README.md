@@ -63,11 +63,18 @@ Walls in the Swing dashboard are high-contrast black bricks so they are easy to 
 
 ## Reinforcement learning
 
-ORION’s Python brain uses **Q-learning** (a reinforcement learning algorithm):
+ORION’s Python brain uses **Q-learning** with an anti-exploit reward system:
 
-- try a move → get a reward → update a Q-table → prefer better moves next time
+| Event | Reward |
+|-------|--------|
+| Exit | +100 |
+| New cell | +3 |
+| Progress (new best distance) | +5 |
+| Wall hit | −10 |
+| Unproductive repeat | −2 |
+| Unnecessary inactivity | −3 |
 
-See [`docs/REINFORCEMENT_LEARNING.md`](docs/REINFORCEMENT_LEARNING.md).  
+See [`docs/REINFORCEMENT_LEARNING.md`](docs/REINFORCEMENT_LEARNING.md) for exploitation risks and defenses.  
 Learning is saved in `python/data/q_table.json` (use `python3 -m brain.server --fresh` to reset).
 
 ## What you should see

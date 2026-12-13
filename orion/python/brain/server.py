@@ -1,17 +1,7 @@
 """
-ORION decision server — reinforcement learning brain (Q-learning).
+ORION decision server — Q-learning brain with an intelligent reward system.
 
-Listens on TCP for JSON lines from the Java BrainClient.
-
-Message types from Java:
-  {"type":"reset","episode":1}
-  {"type":"observation","x":1,"y":1,"heading":"E","front":2,...}
-  {"type":"shutdown"}
-
-Replies:
-  {"type":"ack","message":"..."}
-  {"type":"action","command":"FORWARD","reward":-1.0,"total_reward":-1.0,"done":false,
-   "epsilon":0.2,"q_states":12,"updates":40}
+Protocol: one JSON object per line (see BrainClient on the Java side).
 """
 
 from __future__ import annotations
@@ -26,7 +16,7 @@ from typing import Any
 from .decisions import decide, make_state
 from .memory import Memory
 from .q_learning import QLearningAgent
-from .rewards import score_transition
+from .rewards import RewardTracker, manhattan, score_transition
 
 
 DEFAULT_HOST = "127.0.0.1"
@@ -40,14 +30,20 @@ class BrainSession:
     def __init__(self, q_path: Path | None = None, persist: bool = True) -> None:
         self.memory = Memory()
         self.agent = QLearningAgent()
+        self.tracker = RewardTracker()
         self.q_path = q_path or DEFAULT_Q_PATH
         self.persist = persist
         self.total_reward = 0.0
+        self.lifetime_reward = 0.0
+        self.successful_completions = 0
         self.last_state: str | None = None
         self.last_action: str | None = None
+        self.last_x: int | None = None
+        self.last_y: int | None = None
         self.steps = 0
         self.episode_results: list[dict[str, Any]] = []
         self.current_level = "default"
+        self.episode_finished = True
 
         if self.persist and self.agent.load(self.q_path):
             print(
@@ -67,26 +63,50 @@ class BrainSession:
             return self._shutdown()
         return {"type": "error", "message": f"unknown type: {msg_type}"}
 
+    def _finalize_episode_if_needed(self, reached_exit: bool) -> None:
+        if self.episode_finished or self.memory.episode <= 0:
+            return
+        result = {
+            "episode": self.memory.episode,
+            "steps": self.steps,
+            "reward": self.total_reward,
+            "reached_exit": reached_exit,
+        }
+        self.episode_results.append(result)
+        if reached_exit:
+            self.successful_completions += 1
+        self.lifetime_reward += self.total_reward
+        self.episode_finished = True
+        self._print_learning_curve()
+
     def _reset(self, message: dict[str, Any]) -> dict[str, Any]:
+        # If previous episode timed out without EXIT, record it as a failure.
+        if not self.episode_finished and self.memory.episode > 0:
+            self._finalize_episode_if_needed(reached_exit=False)
+
         episode = int(message.get("episode", 1))
         level = str(message.get("level", "default"))
         if self.memory.episode > 0:
             self.agent.decay_epsilon()
             if self.persist:
                 self.agent.save(self.q_path)
-        # New harder maze → explore a bit more again.
         if level != self.current_level and self.current_level != "default":
             self.agent.epsilon = max(self.agent.epsilon, min(0.35, self.agent.epsilon + 0.12))
             print(f"[brain] Level changed {self.current_level} → {level}; epsilon bumped to {self.agent.epsilon:.3f}")
         self.current_level = level
         self.memory.reset(episode)
+        self.tracker.reset()
         self.total_reward = 0.0
         self.last_state = None
         self.last_action = None
+        self.last_x = None
+        self.last_y = None
         self.steps = 0
+        self.episode_finished = False
         print(
             f"[brain] RL episode {episode} | level={level} | epsilon={self.agent.epsilon:.3f} "
-            f"| Q-states={self.agent.state_count()} | updates={self.agent.updates}"
+            f"| Q-states={self.agent.state_count()} | completions={self.successful_completions} "
+            f"| lifetime_reward={self.lifetime_reward:.1f}"
         )
         return {
             "type": "ack",
@@ -94,6 +114,8 @@ class BrainSession:
             "epsilon": self.agent.epsilon,
             "q_states": self.agent.state_count(),
             "updates": self.agent.updates,
+            "lifetime_reward": self.lifetime_reward,
+            "completions": self.successful_completions,
         }
 
     def _observe(self, message: dict[str, Any]) -> dict[str, Any]:
@@ -101,15 +123,35 @@ class BrainSession:
         y = int(message.get("y", 0))
         at_exit = bool(message.get("at_exit", False))
         bumped = bool(message.get("bumped", False))
+        front = int(message.get("front", 0))
+        exit_x = message.get("exit_x")
+        exit_y = message.get("exit_y")
+        exit_x_i = int(exit_x) if exit_x is not None else None
+        exit_y_i = int(exit_y) if exit_y is not None else None
+
         is_new = self.memory.mark_visited(x, y)
+        if self.tracker.best_distance is None and exit_x_i is not None and exit_y_i is not None:
+            self.tracker.best_distance = manhattan(x, y, exit_x_i, exit_y_i)
 
         state = make_state(message)
         done = at_exit
         reward = 0.0
+        breakdown = None
 
-        # Learn from the previous transition now that we know the outcome.
         if self.last_state is not None and self.last_action is not None:
-            reward = score_transition(bumped=bumped, at_exit=at_exit, is_new_cell=is_new)
+            breakdown = score_transition(
+                bumped=bumped,
+                at_exit=at_exit,
+                is_new_cell=is_new,
+                action=self.last_action,
+                x=x,
+                y=y,
+                exit_x=exit_x_i,
+                exit_y=exit_y_i,
+                tracker=self.tracker,
+                front_open=front > 0,
+            )
+            reward = breakdown.total
             self.total_reward += reward
             self.steps += 1
             self.agent.update(self.last_state, self.last_action, reward, state, done)
@@ -117,62 +159,75 @@ class BrainSession:
 
         if done:
             command = "STOP"
-            result = {
-                "episode": self.memory.episode,
-                "steps": self.steps,
-                "reward": self.total_reward,
-                "reached_exit": True,
-            }
-            self.episode_results.append(result)
+            self._finalize_episode_if_needed(reached_exit=True)
             print(
                 f"[brain] EXIT in {self.steps} steps | reward={self.total_reward:.1f} "
-                f"| visited={self.memory.visited_count()} | Q-states={self.agent.state_count()}"
+                f"| visited={self.memory.visited_count()} | completions={self.successful_completions} "
+                f"| lifetime_reward={self.lifetime_reward:.1f}"
             )
-            self._print_learning_curve()
             self.last_state = None
             self.last_action = None
             if self.persist:
                 self.agent.save(self.q_path)
         else:
-            # Do not walk onto a cell already visited this episode (unless stuck).
             command = decide(self.agent, message, visited=self.memory.visited)
             self.last_state = state
             self.last_action = command
+            self.last_x = x
+            self.last_y = y
 
-        return {
+        reply: dict[str, Any] = {
             "type": "action",
             "command": command,
             "reward": reward,
             "total_reward": self.total_reward,
+            "lifetime_reward": self.lifetime_reward,
+            "completions": self.successful_completions,
             "done": done,
             "visited": self.memory.visited_count(),
             "epsilon": self.agent.epsilon,
             "q_states": self.agent.state_count(),
             "updates": self.agent.updates,
             "learning": "q_learning",
+            "progress_awards": self.tracker.progress_awards,
+            "new_cells": self.tracker.new_cells_awarded,
         }
+        if breakdown is not None:
+            reply["breakdown"] = breakdown.as_dict()
+        return reply
 
     def _shutdown(self) -> dict[str, Any]:
+        if not self.episode_finished and self.memory.episode > 0:
+            self._finalize_episode_if_needed(reached_exit=False)
         if self.persist:
             self.agent.save(self.q_path)
             print(f"[brain] Saved Q-table → {self.q_path}")
         self._print_learning_curve(final=True)
-        return {"type": "ack", "message": "bye"}
+        return {
+            "type": "ack",
+            "message": "bye",
+            "lifetime_reward": self.lifetime_reward,
+            "completions": self.successful_completions,
+        }
 
     def _print_learning_curve(self, final: bool = False) -> None:
         if not self.episode_results:
             return
-        label = "Learning curve (steps to exit)" if final else "Progress so far"
-        parts = [
-            f"ep{r['episode']}={'EXIT:' + str(r['steps']) if r['reached_exit'] else 'fail'}"
-            for r in self.episode_results[-12:]
-        ]
-        print(f"[brain] {label}: " + " | ".join(parts))
+        label = "Learning curve" if final else "Progress so far"
+        parts = []
+        for r in self.episode_results[-12:]:
+            tag = f"EXIT:{r['steps']}" if r["reached_exit"] else "fail"
+            parts.append(f"ep{r['episode']}={tag}/r{r['reward']:.0f}")
+        print(
+            f"[brain] {label}: "
+            + " | ".join(parts)
+            + f" || completions={self.successful_completions} lifetime={self.lifetime_reward:.1f}"
+        )
 
 
 def handle_client(conn: socket.socket, addr: tuple[str, int], q_path: Path, persist: bool) -> None:
     print(f"[brain] Connected: {addr}")
-    print("[brain] Algorithm: tabular Q-learning (reinforcement learning)")
+    print("[brain] Algorithm: tabular Q-learning + anti-exploit reward system")
     session = BrainSession(q_path=q_path, persist=persist)
     with conn:
         conn_file = conn.makefile("rwb")
@@ -209,7 +264,7 @@ def serve(
     persist: bool = True,
 ) -> None:
     print(f"[brain] ORION RL server listening on {host}:{port}")
-    print("[brain] Method: Q-learning | rewards teach which moves work")
+    print("[brain] Rewards: exit+100 new+3 progress+5 wall-10 repeat-2 idle-3")
     print("[brain] Waiting for Java BrainClient...")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

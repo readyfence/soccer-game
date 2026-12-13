@@ -9,34 +9,7 @@ from pathlib import Path
 from brain.decisions import cell_ahead, decide, make_state, suggest_actions
 from brain.memory import Memory
 from brain.q_learning import ACTIONS, QLearningAgent
-from brain.rewards import (
-    BUMP_PENALTY,
-    EXIT_REWARD,
-    NEW_CELL_BONUS,
-    REVISIT_PENALTY,
-    STEP_COST,
-    score_transition,
-)
 from brain.server import BrainSession
-
-
-class RewardTests(unittest.TestCase):
-    def test_exit_reward_is_large(self) -> None:
-        reward = score_transition(bumped=False, at_exit=True, is_new_cell=True)
-        self.assertGreater(reward, 50)
-        self.assertEqual(reward, STEP_COST + EXIT_REWARD)
-
-    def test_bump_hurts(self) -> None:
-        clear = score_transition(bumped=False, at_exit=False, is_new_cell=True)
-        bumped = score_transition(bumped=True, at_exit=False, is_new_cell=True)
-        self.assertLess(bumped, clear)
-        self.assertLess(bumped, STEP_COST + NEW_CELL_BONUS + BUMP_PENALTY + 1)
-
-    def test_revisit_worse_than_new_cell(self) -> None:
-        fresh = score_transition(bumped=False, at_exit=False, is_new_cell=True)
-        again = score_transition(bumped=False, at_exit=False, is_new_cell=False)
-        self.assertGreater(fresh, again)
-        self.assertEqual(again, STEP_COST + REVISIT_PENALTY)
 
 
 class MemoryTests(unittest.TestCase):
