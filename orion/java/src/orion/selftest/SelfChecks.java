@@ -54,32 +54,35 @@ public final class SelfChecks {
             boolean advanced = c.recordEpisode(false, 3);
             return !advanced && c.getLevelIndex() == 0 && c.getStreak() == 0;
         });
-        check("curriculum does not advance on slow exit", () -> {
+        check("curriculum advances on first exit even if slow", () -> {
             Curriculum c = Curriculum.defaultCurriculum();
             int limit = c.current().getMasteryStepLimit();
-            boolean advanced = c.recordEpisode(true, limit + 5);
-            return !advanced && c.getStreak() == 0;
-        });
-        check("curriculum advances only after streak of fast exits", () -> {
-            Curriculum c = Curriculum.defaultCurriculum();
-            int need = c.current().getMasteryStreakNeeded();
-            int limit = c.current().getMasteryStepLimit();
-            boolean advanced = false;
-            for (int i = 0; i < need; i++) {
-                advanced = c.recordEpisode(true, Math.max(1, limit - 1));
-            }
+            boolean advanced = c.recordEpisode(true, limit + 50);
             return advanced && c.getLevelIndex() == 1;
+        });
+        check("curriculum advances as soon as ORION solves the maze", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            boolean advanced = c.recordEpisode(true, 3);
+            return advanced && c.getLevelIndex() == 1
+                    && c.current().getName().equals("level2-spur");
         });
         check("curriculum resetToStart returns to level 1", () -> {
             Curriculum c = Curriculum.defaultCurriculum();
-            int need = c.current().getMasteryStreakNeeded();
-            int limit = c.current().getMasteryStepLimit();
-            for (int i = 0; i < need; i++) {
-                c.recordEpisode(true, Math.max(1, limit - 1));
-            }
+            c.recordEpisode(true, 3);
             c.resetToStart();
             return c.getLevelIndex() == 0 && c.getStreak() == 0
                     && c.current().getName().equals("level1-open");
+        });
+        check("solving hardest maze marks curriculum complete", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            // Climb to last level by solving each once.
+            while (c.hasNext()) {
+                if (!c.recordEpisode(true, 5)) {
+                    return false;
+                }
+            }
+            boolean advanced = c.recordEpisode(true, 5);
+            return !advanced && c.isComplete();
         });
         check("hard-tier restart skips easy mazes", () -> {
             Curriculum c = Curriculum.defaultCurriculum();

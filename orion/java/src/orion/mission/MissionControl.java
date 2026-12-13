@@ -90,12 +90,12 @@ public class MissionControl {
                 boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
                 dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
                 if (advanced) {
-                    // Only happens after enough successful exits on the current maze.
+                    // Happens on the first successful exit — immediately make it harder.
                     world.load(curriculum.current());
-                    dashboard.appendLog("Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    dashboard.appendLog("Solved it! HARDER NOW → " + world.getLevel().getName());
                     dashboard.appendLog(curriculum.statusLine());
                     dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
-                    System.out.println("[mission] Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    System.out.println("[mission] Solved it! HARDER NOW → " + world.getLevel().getName());
                     System.out.println("[mission] " + curriculum.statusLine());
                     world.getMaze().printToTerminal();
                     System.out.println();
@@ -103,12 +103,12 @@ public class MissionControl {
                     // Do NOT drop back to easy level-1 — jump to the hard tier and climb again.
                     curriculum.resetToHardPractice();
                     world.load(curriculum.current());
-                    dashboard.appendLog("Hardest maze mastered — hard-tier restart at "
+                    dashboard.appendLog("Hardest maze solved — hard-tier restart at "
                             + world.getLevel().getName());
                     dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
                     dashboard.setStatus("Hard-tier restart");
                     System.out.println(
-                            "[mission] Hardest maze mastered — hard-tier restart at "
+                            "[mission] Hardest maze solved — hard-tier restart at "
                                     + world.getLevel().getName()
                                     + " (skipping easy mazes)"
                     );

@@ -3,9 +3,9 @@ package orion.maze;
 /**
  * Tracks which maze level ORION is on, and when to advance.
  *
- * Rule: if the robot reaches the exit in <= masteryStepLimit steps,
- * streak++. After streak hits masteryStreakNeeded, advance one level.
- * A slow exit or a failure resets the streak.
+ * Rule: as soon as ORION reaches the EXIT, jump to a harder maze.
+ * Failing / timing out never advances. Clearing the hardest maze
+ * marks the ladder complete (forever mode then hard-tier restarts).
  */
 public class Curriculum {
     private final MazeLevel[] levels;
@@ -47,8 +47,9 @@ public class Curriculum {
         return levelIndex < levels.length - 1;
     }
 
+    /** True right after ORION solves the hardest maze (ready for hard-tier restart). */
     public boolean isComplete() {
-        return levelIndex >= levels.length - 1 && streak >= current().getMasteryStreakNeeded();
+        return levelIndex >= levels.length - 1 && streak >= 1;
     }
 
     /** Start the ladder over from level 1. */
@@ -76,46 +77,37 @@ public class Curriculum {
     /**
      * Record the result of one episode.
      *
-     * Important: ORION must actually REACH THE EXIT before streak credit.
-     * Failing / timing out never advances the curriculum.
+     * As soon as ORION reaches the exit, advance one level (make it harder).
+     * Failing / timing out never advances.
      *
      * @return true if the curriculum advanced to a harder maze
      */
     public boolean recordEpisode(boolean reachedExit, int steps) {
-        MazeLevel level = current();
-
-        // Gate: get through the exit first. No exit ⇒ streak resets, no advance.
+        // Gate: get through the exit first. No exit ⇒ no advance.
         if (!reachedExit || steps <= 0) {
             streak = 0;
             return false;
         }
 
-        if (steps <= level.getMasteryStepLimit()) {
-            streak += 1;
-        } else {
-            // Got through, but too slowly — keep practicing this maze.
-            streak = 0;
-        }
-
-        if (streak >= level.getMasteryStreakNeeded() && hasNext()) {
+        // Solved this maze — level up immediately.
+        streak = 1;
+        if (hasNext()) {
             levelIndex += 1;
             streak = 0;
             totalAdvances += 1;
             return true;
         }
+        // Hardest maze solved: stay here with streak=1 so isComplete() is true.
         return false;
     }
 
     public String statusLine() {
         MazeLevel level = current();
         return String.format(
-                "Level %d/%d (%s) | streak %d/%d | limit <=%d steps",
+                "Level %d/%d (%s) | solve once → harder",
                 level.getIndex(),
                 levels.length,
-                level.getName(),
-                streak,
-                level.getMasteryStreakNeeded(),
-                level.getMasteryStepLimit()
+                level.getName()
         );
     }
 }
