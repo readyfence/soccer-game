@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import orion.mapping.OccupancyMap;
+import orion.maze.DebrisItem;
 import orion.maze.Landmark;
 import orion.maze.Maze;
 import orion.maze.RunGrade;
@@ -112,11 +113,41 @@ public final class LiveMazeSnapshot {
             json.append("\"trap_penalty\":").append(grade.trapPenalty).append(',');
             json.append("\"dead_end_reentries\":").append(grade.deadEndReentries).append(',');
             json.append("\"dead_end_penalty\":").append(grade.deadEndPenalty).append(',');
+            json.append("\"items_collected\":").append(grade.itemsCollected).append(',');
+            json.append("\"items_total\":").append(grade.itemsTotal).append(',');
+            json.append("\"item_bonus\":").append(grade.itemBonus).append(',');
+            json.append("\"item_miss_penalty\":").append(grade.itemMissPenalty).append(',');
             json.append("\"steps\":").append(grade.steps).append(',');
             json.append("\"shortest\":").append(grade.shortest).append(',');
             json.append("\"wasted_revisits\":").append(grade.wastedRevisits);
             json.append("},");
         }
+
+        int itemsCollected = 0;
+        int itemsTotal = maze.debrisCount();
+        json.append("\"items\":[");
+        boolean firstItem = true;
+        for (DebrisItem item : maze.allDebris()) {
+            if (!firstItem) {
+                json.append(',');
+            }
+            firstItem = false;
+            if (item.isCollected()) {
+                itemsCollected += 1;
+            }
+            json.append('{');
+            appendString(json, "id", item.id);
+            json.append(',');
+            appendString(json, "kind", item.kind);
+            json.append(',');
+            json.append("\"x\":").append(item.x).append(',');
+            json.append("\"y\":").append(item.y).append(',');
+            json.append("\"collected\":").append(item.isCollected());
+            json.append('}');
+        }
+        json.append("],");
+        json.append("\"items_collected\":").append(itemsCollected).append(',');
+        json.append("\"items_total\":").append(itemsTotal).append(',');
 
         json.append("\"landmarks\":[");
         boolean firstLandmark = true;

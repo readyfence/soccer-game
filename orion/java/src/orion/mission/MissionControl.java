@@ -5,10 +5,13 @@ import java.util.Map;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import orion.hardware.CameraDriver;
 import orion.hardware.DistanceSensorDriver;
+import orion.hardware.VacuumDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
 import orion.maze.RunGrade;
@@ -156,14 +159,18 @@ public class MissionControl {
         long levelSeed = world.getLevel().getSeed();
         int levelIndex = world.getLevel().getIndex();
         int shortest = world.getMaze().shortestPathLength();
+        VacuumDriver vacuum = world.getVacuum();
 
         Map<Long, Integer> visitCounts = new HashMap<>();
         int wastedRevisits = 0;
         int trapHits = 0;
         int prevX = -1;
         int prevY = -1;
+        List<VacuumDriver.Pickup> pendingPickups = new ArrayList<>();
         // Mark start cell as visited once.
         visitCounts.put(cellKey(world.getRobot().getX(), world.getRobot().getY()), 1);
+        // Auto-scoop crumbs under the start cell (rare, but keep behavior consistent).
+        vacuum.suckHere().ifPresent(pendingPickups::add);
 
         BrainClient.BrainReply resetReply = brain.sendReset(
                 episode, levelName, levelIndex, levelSeed, shortest
@@ -204,6 +211,10 @@ public class MissionControl {
             String landmarkSymbol = photo.map(CameraDriver.LandmarkPhoto::symbol).orElse(null);
             String landmarkColor = photo.map(CameraDriver.LandmarkPhoto::color).orElse(null);
 
+            ItemSense sense = senseItems(vacuum, rx, ry, world.getRobot().getHeading());
+            String justPickedJson = pickupsToJson(pendingPickups);
+            pendingPickups.clear();
+
             BrainClient.BrainReply reply = brain.sendObservation(
                     rx, ry, world.getRobot().getHeading(),
                     reading.front(), reading.left(), reading.right(),
@@ -211,7 +222,10 @@ public class MissionControl {
                     levelName, levelIndex,
                     world.getMaze().getExitX(), world.getMaze().getExitY(),
                     maxSteps, onTrap, shortest,
-                    landmarkId, landmarkSig, landmarkSymbol, landmarkColor
+                    landmarkId, landmarkSig, landmarkSymbol, landmarkColor,
+                    sense.itemHere, sense.itemAhead,
+                    vacuum.collectedCount(), vacuum.totalCount(),
+                    sense.itemsJson, justPickedJson
             );
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
@@ -219,7 +233,9 @@ public class MissionControl {
                 finishedSteps = step;
                 if (reachedExit) {
                     int deadEnds = Math.max(0, reply.deadEndReentries);
-                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits, deadEnds);
+                    grade = gradeFromReplyOrLocal(
+                            reply, finishedSteps, shortest, wastedRevisits, trapHits, deadEnds, vacuum
+                    );
                 }
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
@@ -238,8 +254,13 @@ public class MissionControl {
 
             prevX = rx;
             prevY = ry;
-            world.getMotors().apply(command);
-            bumped = world.getMotors().wasLastMoveBlocked();
+            if ("VACUUM".equals(command)) {
+                vacuum.suckFacing().ifPresent(pendingPickups::add);
+                bumped = false;
+            } else {
+                world.getMotors().apply(command);
+                bumped = world.getMotors().wasLastMoveBlocked();
+            }
 
             int nx = world.getRobot().getX();
             int ny = world.getRobot().getY();
@@ -254,6 +275,8 @@ public class MissionControl {
                 if (world.getMaze().isTrap(nx, ny)) {
                     trapHits += 1;
                 }
+                // Stepping onto a crumb auto-scoops it (vacuum-underfoot).
+                vacuum.suckHere().ifPresent(pendingPickups::add);
             }
 
             // Prefer brain-reported counters when present (more accurate dead-end aware).
@@ -278,12 +301,20 @@ public class MissionControl {
                     levelName, levelSeed, episode, step, command, null
             );
 
-            if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
+            // Landing on the exit does NOT force-finish — brain may still want crumbs first.
+            if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())
+                    && vacuum.remaining().isEmpty()) {
                 DistanceSensorDriver.SensorReading finalReading = world.getSensors().readAll();
                 boolean exitTrap = world.getMaze().isTrap(
                         world.getRobot().getX(), world.getRobot().getY()
                 );
                 Optional<CameraDriver.LandmarkPhoto> exitPhoto = world.getCamera().look();
+                ItemSense exitSense = senseItems(
+                        vacuum, world.getRobot().getX(), world.getRobot().getY(),
+                        world.getRobot().getHeading()
+                );
+                String exitPicked = pickupsToJson(pendingPickups);
+                pendingPickups.clear();
                 BrainClient.BrainReply finalReply = brain.sendObservation(
                         world.getRobot().getX(),
                         world.getRobot().getY(),
@@ -304,50 +335,45 @@ public class MissionControl {
                         exitPhoto.map(CameraDriver.LandmarkPhoto::id).orElse(null),
                         exitPhoto.map(CameraDriver.LandmarkPhoto::signature).orElse(null),
                         exitPhoto.map(CameraDriver.LandmarkPhoto::symbol).orElse(null),
-                        exitPhoto.map(CameraDriver.LandmarkPhoto::color).orElse(null)
+                        exitPhoto.map(CameraDriver.LandmarkPhoto::color).orElse(null),
+                        exitSense.itemHere, exitSense.itemAhead,
+                        vacuum.collectedCount(), vacuum.totalCount(),
+                        exitSense.itemsJson, exitPicked
                 );
-                if (finalReply.wastedRevisits > 0) {
-                    wastedRevisits = finalReply.wastedRevisits;
-                }
-                if (finalReply.trapHits > 0) {
-                    trapHits = finalReply.trapHits;
-                }
-                int deadEndReentries = Math.max(0, finalReply.deadEndReentries);
-                reachedExit = true;
-                finishedSteps = step;
-                if (finalReply.schoolScore >= 0 && finalReply.gradeBase >= 0) {
-                    grade = new RunGrade(
-                            finalReply.gradeBase,
-                            finalReply.gradeRevisit,
-                            finalReply.gradeTraps,
-                            finalReply.gradeDeadEnd,
-                            finalReply.schoolScore,
-                            finishedSteps,
-                            shortest,
-                            wastedRevisits
+                if (finalReply.done || "STOP".equalsIgnoreCase(
+                        finalReply.command == null ? "STOP" : finalReply.command
+                )) {
+                    if (finalReply.wastedRevisits > 0) {
+                        wastedRevisits = finalReply.wastedRevisits;
+                    }
+                    if (finalReply.trapHits > 0) {
+                        trapHits = finalReply.trapHits;
+                    }
+                    int deadEndReentries = Math.max(0, finalReply.deadEndReentries);
+                    reachedExit = true;
+                    finishedSteps = step;
+                    grade = gradeFromReplyOrLocal(
+                            finalReply, finishedSteps, shortest, wastedRevisits, trapHits,
+                            deadEndReentries, vacuum
                     );
-                } else {
-                    grade = RunGrade.grade(
-                            finishedSteps, shortest, wastedRevisits, trapHits, deadEndReentries
+                    dashboard.refresh(
+                            world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
+                            finalReply.epsilon, finalReply.qStates, finalReply.updates,
+                            finalReply.lifetimeReward, finalReply.completions
                     );
+                    dashboard.recordReward(finalReply.reward);
+                    dashboard.endEpisode(
+                            episode, step, finalReply.totalReward, true,
+                            finalReply.lifetimeReward, finalReply.completions
+                    );
+                    terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
+                    liveSnapshot.write(
+                            world.getMaze(), world.getRobot(), world.getMap(),
+                            levelName, levelSeed, episode, step, "EXIT", grade
+                    );
+                    terminalDot.showDone(true, step);
+                    break;
                 }
-                dashboard.refresh(
-                        world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
-                        finalReply.epsilon, finalReply.qStates, finalReply.updates,
-                        finalReply.lifetimeReward, finalReply.completions
-                );
-                dashboard.recordReward(finalReply.reward);
-                dashboard.endEpisode(
-                        episode, step, finalReply.totalReward, true,
-                        finalReply.lifetimeReward, finalReply.completions
-                );
-                terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
-                liveSnapshot.write(
-                        world.getMaze(), world.getRobot(), world.getMap(),
-                        levelName, levelSeed, episode, step, "EXIT", grade
-                );
-                terminalDot.showDone(true, step);
-                break;
             }
 
             if (step == maxSteps) {
@@ -363,6 +389,120 @@ public class MissionControl {
         }
 
         return new EpisodeResult(reachedExit, finishedSteps, grade);
+    }
+
+    private static RunGrade gradeFromReplyOrLocal(
+            BrainClient.BrainReply reply,
+            int steps,
+            int shortest,
+            int wastedRevisits,
+            int trapHits,
+            int deadEnds,
+            VacuumDriver vacuum
+    ) {
+        int collected = vacuum.collectedCount();
+        int total = vacuum.totalCount();
+        if (reply.itemsCollected >= 0) {
+            collected = Math.max(collected, reply.itemsCollected);
+        }
+        if (reply.itemsTotal >= 0) {
+            total = Math.max(total, reply.itemsTotal);
+        }
+        if (reply.schoolScore >= 0 && reply.gradeBase >= 0) {
+            return new RunGrade(
+                    reply.gradeBase,
+                    reply.gradeRevisit,
+                    reply.gradeTraps,
+                    reply.gradeDeadEnd,
+                    collected,
+                    total,
+                    reply.schoolScore,
+                    steps,
+                    shortest,
+                    wastedRevisits
+            );
+        }
+        return RunGrade.grade(steps, shortest, wastedRevisits, trapHits, deadEnds, collected, total);
+    }
+
+    private static ItemSense senseItems(VacuumDriver vacuum, int x, int y, char heading) {
+        boolean itemHere = false;
+        boolean itemAhead = false;
+        int[] ahead = aheadCell(x, y, heading);
+        StringBuilder items = new StringBuilder("[");
+        boolean first = true;
+        for (VacuumDriver.DebrisView view : vacuum.all()) {
+            if (!first) {
+                items.append(',');
+            }
+            first = false;
+            items.append('{');
+            appendJsonString(items, "id", view.id());
+            items.append(',');
+            appendJsonString(items, "kind", view.kind());
+            items.append(',');
+            items.append("\"x\":").append(view.x()).append(',');
+            items.append("\"y\":").append(view.y()).append(',');
+            items.append("\"collected\":").append(view.collected());
+            items.append('}');
+            if (!view.collected()) {
+                if (view.x() == x && view.y() == y) {
+                    itemHere = true;
+                }
+                if (view.x() == ahead[0] && view.y() == ahead[1]) {
+                    itemAhead = true;
+                }
+            }
+        }
+        items.append(']');
+        return new ItemSense(itemHere, itemAhead, items.toString());
+    }
+
+    private static String pickupsToJson(List<VacuumDriver.Pickup> pickups) {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < pickups.size(); i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            VacuumDriver.Pickup p = pickups.get(i);
+            json.append('{');
+            appendJsonString(json, "id", p.id());
+            json.append(',');
+            appendJsonString(json, "kind", p.kind());
+            json.append(',');
+            json.append("\"x\":").append(p.x()).append(',');
+            json.append("\"y\":").append(p.y());
+            json.append('}');
+        }
+        json.append(']');
+        return json.toString();
+    }
+
+    private static void appendJsonString(StringBuilder json, String key, String value) {
+        json.append('"').append(key).append("\":\"");
+        if (value != null) {
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (c == '"' || c == '\\') {
+                    json.append('\\');
+                }
+                json.append(c);
+            }
+        }
+        json.append('"');
+    }
+
+    private static int[] aheadCell(int x, int y, char heading) {
+        return switch (heading) {
+            case 'N' -> new int[] {x, y - 1};
+            case 'E' -> new int[] {x + 1, y};
+            case 'S' -> new int[] {x, y + 1};
+            case 'W' -> new int[] {x - 1, y};
+            default -> new int[] {x, y};
+        };
+    }
+
+    private record ItemSense(boolean itemHere, boolean itemAhead, String itemsJson) {
     }
 
     private static long cellKey(int x, int y) {

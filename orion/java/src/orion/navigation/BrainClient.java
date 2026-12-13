@@ -144,7 +144,43 @@ public class BrainClient implements AutoCloseable {
             String landmarkSymbol,
             String landmarkColor
     ) throws IOException {
-        StringBuilder json = new StringBuilder(512);
+        return sendObservation(
+                x, y, heading, front, left, right, atExit, bumped, step,
+                levelName, levelIndex, exitX, exitY, maxSteps, onTrap, shortest,
+                landmarkId, landmarkSignature, landmarkSymbol, landmarkColor,
+                false, false, 0, 0, "[]", "[]"
+        );
+    }
+
+    public BrainReply sendObservation(
+            int x,
+            int y,
+            char heading,
+            int front,
+            int left,
+            int right,
+            boolean atExit,
+            boolean bumped,
+            int step,
+            String levelName,
+            int levelIndex,
+            int exitX,
+            int exitY,
+            int maxSteps,
+            boolean onTrap,
+            int shortest,
+            String landmarkId,
+            String landmarkSignature,
+            String landmarkSymbol,
+            String landmarkColor,
+            boolean itemHere,
+            boolean itemAhead,
+            int itemsCollected,
+            int itemsTotal,
+            String itemsJsonArray,
+            String justPickedJsonArray
+    ) throws IOException {
+        StringBuilder json = new StringBuilder(768);
         json.append('{');
         json.append("\"type\":\"observation\",");
         json.append("\"x\":").append(x).append(',');
@@ -173,6 +209,15 @@ public class BrainClient implements AutoCloseable {
         } else {
             json.append(",\"has_landmark\":false");
         }
+        json.append(",\"item_here\":").append(itemHere);
+        json.append(",\"item_ahead\":").append(itemAhead);
+        json.append(",\"items_collected\":").append(Math.max(0, itemsCollected));
+        json.append(",\"items_total\":").append(Math.max(0, itemsTotal));
+        json.append(",\"items_remaining\":").append(Math.max(0, itemsTotal - itemsCollected));
+        json.append(",\"items\":").append(itemsJsonArray == null || itemsJsonArray.isBlank() ? "[]" : itemsJsonArray);
+        json.append(",\"just_picked\":").append(
+                justPickedJsonArray == null || justPickedJsonArray.isBlank() ? "[]" : justPickedJsonArray
+        );
         json.append('}');
         return request(json.toString());
     }
@@ -283,6 +328,10 @@ public class BrainClient implements AutoCloseable {
         public final int wastedRevisits;
         public final int trapHits;
         public final int deadEndReentries;
+        public final int itemsCollected;
+        public final int itemsTotal;
+        public final int gradeItemBonus;
+        public final int gradeItemMiss;
 
         public BrainReply(
                 String type,
@@ -304,7 +353,11 @@ public class BrainClient implements AutoCloseable {
                 int gradeDeadEnd,
                 int wastedRevisits,
                 int trapHits,
-                int deadEndReentries
+                int deadEndReentries,
+                int itemsCollected,
+                int itemsTotal,
+                int gradeItemBonus,
+                int gradeItemMiss
         ) {
             this.type = type;
             this.command = command;
@@ -326,6 +379,10 @@ public class BrainClient implements AutoCloseable {
             this.wastedRevisits = wastedRevisits;
             this.trapHits = trapHits;
             this.deadEndReentries = deadEndReentries;
+            this.itemsCollected = itemsCollected;
+            this.itemsTotal = itemsTotal;
+            this.gradeItemBonus = gradeItemBonus;
+            this.gradeItemMiss = gradeItemMiss;
         }
 
         public static BrainReply parse(String json) {
@@ -346,14 +403,21 @@ public class BrainClient implements AutoCloseable {
             int gradeRevisit = (int) extractNestedDouble(json, "grade", "revisit_penalty", 0.0);
             int gradeTraps = (int) extractNestedDouble(json, "grade", "trap_hits", 0.0);
             int gradeDeadEnd = (int) extractNestedDouble(json, "grade", "dead_end_reentries", 0.0);
+            int gradeItemsCollected = (int) extractNestedDouble(json, "grade", "items_collected", -1.0);
+            int gradeItemsTotal = (int) extractNestedDouble(json, "grade", "items_total", -1.0);
+            int gradeItemBonus = (int) extractNestedDouble(json, "grade", "item_bonus", 0.0);
+            int gradeItemMiss = (int) extractNestedDouble(json, "grade", "item_miss_penalty", 0.0);
             int wastedRevisits = (int) extractDouble(json, "wasted_revisits", 0.0);
             int trapHits = (int) extractDouble(json, "trap_hits", 0.0);
             int deadEndReentries = (int) extractDouble(json, "dead_end_reentries", 0.0);
+            int itemsCollected = (int) extractDouble(json, "items_collected", gradeItemsCollected);
+            int itemsTotal = (int) extractDouble(json, "items_total", gradeItemsTotal);
             return new BrainReply(
                     type, command, reward, totalReward, done, message,
                     epsilon, qStates, updates, learning, lifetimeReward, completions,
                     schoolScore, gradeBase, gradeRevisit, gradeTraps, gradeDeadEnd,
-                    wastedRevisits, trapHits, deadEndReentries
+                    wastedRevisits, trapHits, deadEndReentries,
+                    itemsCollected, itemsTotal, gradeItemBonus, gradeItemMiss
             );
         }
 

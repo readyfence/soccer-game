@@ -31,6 +31,22 @@ class GradingTests(unittest.TestCase):
         self.assertLess(g.base, 100)
         self.assertEqual(g.score, g.base)
 
+    def test_items_bonus_and_miss_penalty(self) -> None:
+        clean = grade_clear(
+            steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
+            items_collected=3, items_total=3,
+        )
+        self.assertEqual(clean.item_bonus, 15)
+        self.assertEqual(clean.item_miss_penalty, 0)
+        self.assertEqual(clean.score, 100)  # 100+15 capped
+        missed = grade_clear(
+            steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
+            items_collected=1, items_total=3,
+        )
+        self.assertEqual(missed.item_bonus, 5)
+        self.assertEqual(missed.item_miss_penalty, 16)
+        self.assertEqual(missed.score, 89)  # 100+5-16
+
 
 class TrapRewardTests(unittest.TestCase):
     def test_trap_penalty_in_rl(self) -> None:
@@ -182,6 +198,44 @@ class LandmarkCameraTests(unittest.TestCase):
         self.assertIn("sig-keep", mem.landmark_album)
         mem.clear_landmarks()
         self.assertEqual(len(mem.landmark_album), 0)
+
+
+class VacuumDebrisTests(unittest.TestCase):
+    def test_debris_map_tracks_seen_and_collected(self) -> None:
+        mem = Memory()
+        mem.note_debris_sighting(item_id="D1", kind="dust", x=3, y=2)
+        mem.note_debris_sighting(item_id="D2", kind="crumb", x=5, y=4)
+        self.assertEqual(len(mem.uncollected_debris()), 2)
+        mem.mark_debris_collected("D1", kind="dust", x=3, y=2)
+        self.assertEqual(mem.items_collected, 1)
+        self.assertEqual(len(mem.uncollected_debris()), 1)
+        nearest = mem.nearest_uncollected(4, 4)
+        self.assertIsNotNone(nearest)
+        self.assertEqual(nearest.id, "D2")
+
+    def test_vacuum_offered_when_item_here(self) -> None:
+        mem = Memory()
+        mem.mark_visited(1, 1)
+        obs = {
+            "x": 1,
+            "y": 1,
+            "heading": "E",
+            "front": 2,
+            "left": 0,
+            "right": 0,
+            "item_here": True,
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertIn("VACUUM", actions)
+
+    def test_debris_locations_survive_reset(self) -> None:
+        mem = Memory()
+        mem.note_debris_sighting(item_id="D9", kind="debris", x=2, y=2)
+        mem.mark_debris_collected("D9")
+        mem.reset(episode=4)
+        self.assertIn("D9", mem.debris_map)
+        self.assertFalse(mem.debris_map["D9"].collected)
+        self.assertEqual(mem.items_collected, 0)
 
 
 if __name__ == "__main__":

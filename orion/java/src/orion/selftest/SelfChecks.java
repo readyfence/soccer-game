@@ -173,13 +173,17 @@ public final class SelfChecks {
             RunGrade trapped = RunGrade.grade(10, 10, 0, 2);
             RunGrade waste = RunGrade.grade(20, 10, 5, 0);
             RunGrade deadEnd = RunGrade.grade(10, 10, 0, 0, 2);
+            RunGrade vacuum = RunGrade.grade(10, 10, 0, 0, 0, 2, 3);
             return perfect.score == 100
                     && trapped.score == 80
                     && trapped.trapPenalty == 20
                     && waste.score < 100
                     && waste.revisitPenalty > 0
                     && deadEnd.deadEndPenalty == 10
-                    && deadEnd.score == 90;
+                    && deadEnd.score == 90
+                    && vacuum.itemBonus == 10
+                    && vacuum.itemMissPenalty == 8
+                    && vacuum.score == 100; // 100 +10 -8 capped
         });
         check("simulated camera photographs landmarks", () -> {
             Maze m = MazeGenerator.generate(15, 13, 42L);
@@ -198,6 +202,31 @@ public final class SelfChecks {
                 }
             }
             return m.landmarkCount() >= 3 && saw;
+        });
+        check("debris never on pits; vacuum scoops underfoot", () -> {
+            Maze m = MazeGenerator.generate(15, 13, 99L);
+            if (m.debrisCount() < 1 || !m.debrisNeverOnPits() || !m.hasPitFreePathStartToExit()) {
+                return false;
+            }
+            orion.maze.DebrisItem first = m.allDebris().get(0);
+            orion.robot.Robot r = new orion.robot.Robot(first.x, first.y, 'E');
+            orion.hardware.VacuumDriver vac = orion.hardware.HardwareFactory.createVacuum(
+                    orion.hardware.HardwareFactory.Mode.SIMULATED, m, r
+            );
+            var pickup = vac.suckHere();
+            return pickup.isPresent()
+                    && pickup.get().id().equals(first.id)
+                    && vac.collectedCount() == 1
+                    && vac.remaining().size() == m.debrisCount() - 1;
+        });
+        check("curriculum debris never sits on pits", () -> {
+            for (MazeLevel level : MazeLevel.curriculum()) {
+                Maze m = level.getMaze();
+                if (!m.debrisNeverOnPits() || m.debrisCount() < 1) {
+                    return false;
+                }
+            }
+            return true;
         });
         check("levels 7-9 are larger than level 6", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();

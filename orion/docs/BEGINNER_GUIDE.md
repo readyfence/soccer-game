@@ -87,14 +87,29 @@ try things, remember which actions led to better rewards, slowly prefer those ac
 
 More detail: [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md).
 
-## Step 6 — Mission control
+## Step 6 — Camera landmarks + vacuum crumbs
+
+Two overlays sit on top of the maze letters (they are **not** walls):
+
+| Overlay | Hardware | What beginners should know |
+|---------|----------|----------------------------|
+| Landmarks (★ ● ▲ …) | `CameraDriver` | Photo only when ORION stands on that cell |
+| Debris (dust / crumb) | `VacuumDriver` | Scooped when ORION steps on it, or faces it and runs `VACUUM` |
+
+Debris never sits on pit cells (`T`). The brain tries to vacuum known crumbs **before** finishing at `E`. School grade:
+
+- pits still −10 each
+- each crumb collected: **+5** (cap +20)
+- each crumb left behind: **−8**
+
+## Step 7 — Mission control
 
 `MissionControl` is the loop:
 
-1. Reset robot to `S`
-2. Sense
+1. Reset robot to `S` (and reset crumb “collected” flags)
+2. Sense (+ camera photo + vacuum counts)
 3. Ask the brain
-4. Move
+4. Move or `VACUUM`
 5. Update the map / UI
 6. Repeat until exit or max steps
 7. Start the next episode
