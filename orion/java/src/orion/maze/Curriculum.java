@@ -6,12 +6,16 @@ package orion.maze;
  * Rule: as soon as ORION reaches the EXIT, jump to a harder maze.
  * Failing / timing out never advances. Clearing the hardest maze
  * marks the ladder complete (forever mode then hard-tier restarts).
+ *
+ * Hard-tier stages (level 5+) get a freshly generated layout on every visit so
+ * forever mode is not stuck replaying the same ASCII snarl / gauntlet forever.
  */
 public class Curriculum {
     private final MazeLevel[] levels;
     private int levelIndex;
     private int streak;
     private int totalAdvances;
+    private long seedCursor;
 
     public Curriculum(MazeLevel[] levels) {
         if (levels == null || levels.length == 0) {
@@ -21,6 +25,7 @@ public class Curriculum {
         this.levelIndex = 0;
         this.streak = 0;
         this.totalAdvances = 0;
+        this.seedCursor = System.nanoTime() ^ 0xC0FFEE5EEDL;
     }
 
     public static Curriculum defaultCurriculum() {
@@ -52,7 +57,7 @@ public class Curriculum {
         return levelIndex >= levels.length - 1 && streak >= 1;
     }
 
-    /** Start the ladder over from level 1. */
+    /** Start the ladder over from level 1 (keeps hand-drawn teaching mazes). */
     public void resetToStart() {
         levelIndex = 0;
         streak = 0;
@@ -60,7 +65,7 @@ public class Curriculum {
 
     /**
      * After a full clear, jump back to the hard tier (not the easy teaching mazes)
-     * so forever training keeps feeling challenging.
+     * and carve a brand-new layout so the restart is not the same maze again.
      */
     public void resetToHardPractice() {
         int hard = MazeLevel.hardPracticeStartIndex();
@@ -72,12 +77,14 @@ public class Curriculum {
         }
         levelIndex = hard;
         streak = 0;
+        refreshHardTierFrom(levelIndex);
     }
 
     /**
      * Record the result of one episode.
      *
-     * As soon as ORION reaches the exit, advance one level (make it harder).
+     * As soon as ORION reaches the exit, advance one level (make it harder) and
+     * regenerate that next hard-tier layout.
      * Failing / timing out never advances.
      *
      * @return true if the curriculum advanced to a harder maze
@@ -95,6 +102,10 @@ public class Curriculum {
             levelIndex += 1;
             streak = 0;
             totalAdvances += 1;
+            // Teaching mazes 1–4 stay hand-drawn; hard tier always gets a fresh seed.
+            if (levelIndex >= MazeLevel.hardPracticeStartIndex()) {
+                levels[levelIndex] = levels[levelIndex].withFreshLayout(nextSeed());
+            }
             return true;
         }
         // Hardest maze solved: stay here with streak=1 so isComplete() is true.
@@ -107,7 +118,23 @@ public class Curriculum {
                 "Level %d/%d (%s) | solve once → harder",
                 level.getIndex(),
                 levels.length,
-                level.getName()
+                level.getDisplayName()
         );
+    }
+
+    private void refreshHardTierFrom(int startIndex) {
+        for (int i = Math.max(startIndex, MazeLevel.hardPracticeStartIndex()); i < levels.length; i++) {
+            levels[i] = levels[i].withFreshLayout(nextSeed());
+        }
+    }
+
+    private long nextSeed() {
+        seedCursor = seedCursor * 6364136223846793005L + 1L;
+        // Keep seeds positive and short enough to read on the canvas.
+        long seed = Math.floorMod(seedCursor, 1_000_000_000L);
+        if (seed == 0L) {
+            seed = 1L;
+        }
+        return seed;
     }
 }

@@ -66,7 +66,10 @@ public class MissionControl {
     public void runEpisodes(int episodeCount) throws Exception {
         running = true;
         boolean forever = episodeCount <= 0;
-        dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
+        dashboard.setLevelInfo(
+                world.getLevel().getDisplayName(),
+                curriculum != null ? curriculum.statusLine() : ""
+        );
         if (forever) {
             System.out.println("[mission] Forever mode — will keep running until Stop.");
             dashboard.appendLog("Forever mode — keeps running until Stop");
@@ -77,6 +80,7 @@ public class MissionControl {
             if (result.reachedExit) {
                 String clearMsg = "ORION GOT THROUGH OK — episode " + episode
                         + " | level " + world.getLevel().getName()
+                        + " | seed " + world.getLevel().getSeed()
                         + " | " + result.steps + " steps";
                 System.out.println("*** " + clearMsg + " ***");
                 dashboard.appendLog(clearMsg);
@@ -84,35 +88,38 @@ public class MissionControl {
             } else if (useCurriculum) {
                 System.out.println(
                         "[mission] Episode " + episode + ": did NOT reach exit — "
-                                + "stay on " + world.getLevel().getName() + " until it gets through."
+                                + "stay on " + world.getLevel().getDisplayName()
+                                + " until it gets through."
                 );
-                dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
+                dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getDisplayName());
             }
             if (useCurriculum && curriculum != null) {
                 boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
-                dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                dashboard.setLevelInfo(world.getLevel().getDisplayName(), curriculum.statusLine());
                 if (advanced) {
-                    // Happens on the first successful exit — immediately make it harder.
+                    // Happens on the first successful exit — immediately make it harder (fresh layout).
                     world.load(curriculum.current());
-                    dashboard.appendLog("Solved it! HARDER NOW → " + world.getLevel().getName());
+                    dashboard.appendLog("Solved it! HARDER NOW → " + world.getLevel().getDisplayName());
                     dashboard.appendLog(curriculum.statusLine());
-                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
-                    System.out.println("[mission] Solved it! HARDER NOW → " + world.getLevel().getName());
+                    dashboard.setLevelInfo(world.getLevel().getDisplayName(), curriculum.statusLine());
+                    System.out.println(
+                            "[mission] Solved it! HARDER NOW → " + world.getLevel().getDisplayName()
+                    );
                     System.out.println("[mission] " + curriculum.statusLine());
                     world.getMaze().printToTerminal();
                     System.out.println();
                 } else if (curriculum.isComplete()) {
-                    // Do NOT drop back to easy level-1 — jump to the hard tier and climb again.
+                    // Do NOT drop back to easy level-1 — jump to the hard tier with new seeds.
                     curriculum.resetToHardPractice();
                     world.load(curriculum.current());
                     dashboard.appendLog("Hardest maze solved — hard-tier restart at "
-                            + world.getLevel().getName());
-                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                            + world.getLevel().getDisplayName());
+                    dashboard.setLevelInfo(world.getLevel().getDisplayName(), curriculum.statusLine());
                     dashboard.setStatus("Hard-tier restart");
                     System.out.println(
                             "[mission] Hardest maze solved — hard-tier restart at "
-                                    + world.getLevel().getName()
-                                    + " (skipping easy mazes)"
+                                    + world.getLevel().getDisplayName()
+                                    + " (fresh layouts, skipping easy mazes)"
                     );
                     System.out.println("[mission] " + curriculum.statusLine());
                     world.getMaze().printToTerminal();
@@ -137,6 +144,7 @@ public class MissionControl {
         world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
 
         String levelName = world.getLevel().getName();
+        long levelSeed = world.getLevel().getSeed();
         int levelIndex = world.getLevel().getIndex();
 
         BrainClient.BrainReply resetReply = brain.sendReset(episode, levelName, levelIndex);
@@ -150,7 +158,7 @@ public class MissionControl {
         terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
         liveSnapshot.write(
                 world.getMaze(), world.getRobot(), world.getMap(),
-                levelName, episode, 0, "START"
+                levelName, levelSeed, episode, 0, "START"
         );
 
         boolean bumped = false;
@@ -198,7 +206,7 @@ public class MissionControl {
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
                 liveSnapshot.write(
                         world.getMaze(), world.getRobot(), world.getMap(),
-                        levelName, episode, step, command
+                        levelName, levelSeed, episode, step, command
                 );
                 terminalDot.showDone(reachedExit, step);
                 break;
@@ -218,7 +226,7 @@ public class MissionControl {
             terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
             liveSnapshot.write(
                     world.getMaze(), world.getRobot(), world.getMap(),
-                    levelName, episode, step, command
+                    levelName, levelSeed, episode, step, command
             );
 
             if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
@@ -254,7 +262,7 @@ public class MissionControl {
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
                 liveSnapshot.write(
                         world.getMaze(), world.getRobot(), world.getMap(),
-                        levelName, episode, step, "EXIT"
+                        levelName, levelSeed, episode, step, "EXIT"
                 );
                 terminalDot.showDone(true, step);
                 break;

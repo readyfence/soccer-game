@@ -14,13 +14,30 @@ public class MazeLevel {
     private final int masteryStepLimit;
     /** How many strong solves in a row unlock the next level. */
     private final int masteryStreakNeeded;
+    /**
+     * Layout seed. {@code 0} means the hand-drawn teaching maze; non-zero means a
+     * {@link MazeGenerator} layout (hard-tier forever practice).
+     */
+    private final long seed;
 
     public MazeLevel(int index, String name, Maze maze, int masteryStepLimit, int masteryStreakNeeded) {
+        this(index, name, maze, masteryStepLimit, masteryStreakNeeded, 0L);
+    }
+
+    public MazeLevel(
+            int index,
+            String name,
+            Maze maze,
+            int masteryStepLimit,
+            int masteryStreakNeeded,
+            long seed
+    ) {
         this.index = index;
         this.name = name;
         this.maze = maze;
         this.masteryStepLimit = masteryStepLimit;
         this.masteryStreakNeeded = masteryStreakNeeded;
+        this.seed = seed;
     }
 
     public int getIndex() {
@@ -31,8 +48,24 @@ public class MazeLevel {
         return name;
     }
 
+    /** Name plus seed when the layout was generated (for logs / canvas). */
+    public String getDisplayName() {
+        if (seed == 0L) {
+            return name;
+        }
+        return name + " seed=" + seed;
+    }
+
     public Maze getMaze() {
         return maze;
+    }
+
+    public long getSeed() {
+        return seed;
+    }
+
+    public boolean isGenerated() {
+        return seed != 0L;
     }
 
     public int getMasteryStepLimit() {
@@ -41,6 +74,15 @@ public class MazeLevel {
 
     public int getMasteryStreakNeeded() {
         return masteryStreakNeeded;
+    }
+
+    /**
+     * Same tier metadata, freshly carved layout (keeps width/height of the template maze).
+     * Used when forever mode advances or hard-tier restarts so ORION never re-drills one ASCII art.
+     */
+    public MazeLevel withFreshLayout(long newSeed) {
+        Maze fresh = MazeGenerator.generate(maze.getWidth(), maze.getHeight(), newSeed);
+        return new MazeLevel(index, name, fresh, masteryStepLimit, masteryStreakNeeded, newSeed);
     }
 
     /**
