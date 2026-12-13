@@ -2,10 +2,10 @@ package orion.mission;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
+import orion.hardware.DistanceSensorDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
 import orion.navigation.BrainClient;
-import orion.sensors.DistanceSensor;
 
 /**
  * MissionControl is the "conductor".
@@ -22,6 +22,7 @@ public class MissionControl {
     private final boolean useCurriculum;
     private final int maxSteps;
     private final int stepDelayMs;
+    private final LiveMazeSnapshot liveSnapshot;
 
     private volatile boolean running;
     private volatile boolean pauseRequested;
@@ -44,6 +45,7 @@ public class MissionControl {
         this.useCurriculum = useCurriculum;
         this.maxSteps = maxSteps;
         this.stepDelayMs = stepDelayMs;
+        this.liveSnapshot = new LiveMazeSnapshot();
     }
 
     public void requestPauseToggle() {
@@ -146,6 +148,10 @@ public class MissionControl {
                 resetReply.lifetimeReward, resetReply.completions
         );
         terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
+        liveSnapshot.write(
+                world.getMaze(), world.getRobot(), world.getMap(),
+                levelName, episode, 0, "START"
+        );
 
         boolean bumped = false;
         boolean reachedExit = false;
@@ -159,7 +165,7 @@ public class MissionControl {
                 break;
             }
 
-            DistanceSensor.SensorReading reading = world.getSensors().readAll();
+            DistanceSensorDriver.SensorReading reading = world.getSensors().readAll();
             boolean atExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
 
             BrainClient.BrainReply reply = brain.sendObservation(
@@ -190,6 +196,10 @@ public class MissionControl {
                 dashboard.recordReward(reply.reward);
                 dashboard.endEpisode(episode, step, reply.totalReward, reachedExit, reply.lifetimeReward, reply.completions);
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
+                liveSnapshot.write(
+                        world.getMaze(), world.getRobot(), world.getMap(),
+                        levelName, episode, step, command
+                );
                 terminalDot.showDone(reachedExit, step);
                 break;
             }
@@ -206,9 +216,13 @@ public class MissionControl {
             );
             dashboard.recordReward(reply.reward);
             terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
+            liveSnapshot.write(
+                    world.getMaze(), world.getRobot(), world.getMap(),
+                    levelName, episode, step, command
+            );
 
             if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
-                DistanceSensor.SensorReading finalReading = world.getSensors().readAll();
+                DistanceSensorDriver.SensorReading finalReading = world.getSensors().readAll();
                 BrainClient.BrainReply finalReply = brain.sendObservation(
                         world.getRobot().getX(),
                         world.getRobot().getY(),
@@ -238,6 +252,10 @@ public class MissionControl {
                         finalReply.lifetimeReward, finalReply.completions
                 );
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
+                liveSnapshot.write(
+                        world.getMaze(), world.getRobot(), world.getMap(),
+                        levelName, episode, step, "EXIT"
+                );
                 terminalDot.showDone(true, step);
                 break;
             }

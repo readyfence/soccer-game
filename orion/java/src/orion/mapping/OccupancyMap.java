@@ -1,8 +1,8 @@
 package orion.mapping;
 
+import orion.hardware.DistanceSensorDriver;
 import orion.maze.Maze;
 import orion.robot.Robot;
-import orion.sensors.DistanceSensor;
 
 /**
  * ORION's digital map of what it has personally observed.
@@ -94,7 +94,7 @@ public class OccupancyMap {
      * Use distance sensors to paint open cells and the first wall in each direction.
      * This is how ORION "sees" without knowing the whole maze in advance.
      */
-    public void updateFromSensors(Robot robot, DistanceSensor sensors) {
+    public void updateFromSensors(Robot robot, DistanceSensorDriver sensors) {
         paintRay(robot.getX(), robot.getY(), robot.getHeading(), sensors.front());
         paintRay(robot.getX(), robot.getY(), Robot.leftOf(robot.getHeading()), sensors.left());
         paintRay(robot.getX(), robot.getY(), Robot.rightOf(robot.getHeading()), sensors.right());

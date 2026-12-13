@@ -1,5 +1,8 @@
 package orion.selftest;
 
+import orion.hardware.DistanceSensorDriver;
+import orion.hardware.HardwareFactory;
+import orion.hardware.MotorDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
 import orion.maze.MazeLevel;
@@ -130,6 +133,30 @@ public final class SelfChecks {
             int walls1 = countWalls(levels[0].getMaze());
             int wallsHard = countWalls(levels[levels.length - 1].getMaze());
             return wallsHard > walls1;
+        });
+        check("simulated motors implement MotorDriver", () -> {
+            Maze m = Maze.easyMaze();
+            Robot r = new Robot(m.getStartX(), m.getStartY(), 'E');
+            MotorDriver motors = HardwareFactory.createMotors(HardwareFactory.Mode.SIMULATED, m, r);
+            return motors instanceof MotorController && motors.apply("FORWARD");
+        });
+        check("simulated sensors implement DistanceSensorDriver", () -> {
+            Maze m = Maze.easyMaze();
+            Robot r = new Robot(m.getStartX(), m.getStartY(), 'E');
+            DistanceSensorDriver sensors = HardwareFactory.createSensors(
+                    HardwareFactory.Mode.SIMULATED, m, r
+            );
+            DistanceSensorDriver.SensorReading reading = sensors.readAll();
+            return sensors instanceof DistanceSensor && reading.front() >= 0;
+        });
+        check("real hardware stubs refuse to construct until wired", () -> {
+            try {
+                HardwareFactory.createMotors(HardwareFactory.Mode.REAL, Maze.easyMaze(),
+                        new Robot(1, 1, 'E'));
+                return false;
+            } catch (UnsupportedOperationException expected) {
+                return true;
+            }
         });
 
         System.out.println();
