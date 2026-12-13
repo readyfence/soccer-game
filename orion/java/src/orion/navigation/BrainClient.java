@@ -135,14 +135,33 @@ public class BrainClient implements AutoCloseable {
         public final double totalReward;
         public final boolean done;
         public final String message;
+        public final double epsilon;
+        public final int qStates;
+        public final int updates;
+        public final String learning;
 
-        public BrainReply(String type, String command, double reward, double totalReward, boolean done, String message) {
+        public BrainReply(
+                String type,
+                String command,
+                double reward,
+                double totalReward,
+                boolean done,
+                String message,
+                double epsilon,
+                int qStates,
+                int updates,
+                String learning
+        ) {
             this.type = type;
             this.command = command;
             this.reward = reward;
             this.totalReward = totalReward;
             this.done = done;
             this.message = message;
+            this.epsilon = epsilon;
+            this.qStates = qStates;
+            this.updates = updates;
+            this.learning = learning;
         }
 
         public static BrainReply parse(String json) {
@@ -152,7 +171,13 @@ public class BrainClient implements AutoCloseable {
             double totalReward = extractDouble(json, "total_reward", 0.0);
             boolean done = extractBoolean(json, "done", false);
             String message = extractString(json, "message", "");
-            return new BrainReply(type, command, reward, totalReward, done, message);
+            double epsilon = extractDouble(json, "epsilon", 0.0);
+            int qStates = (int) extractDouble(json, "q_states", 0.0);
+            int updates = (int) extractDouble(json, "updates", 0.0);
+            String learning = extractString(json, "learning", "q_learning");
+            return new BrainReply(
+                    type, command, reward, totalReward, done, message, epsilon, qStates, updates, learning
+            );
         }
 
         private static String extractString(String json, String key, String fallback) {

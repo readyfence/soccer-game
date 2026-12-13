@@ -37,10 +37,13 @@ public class Dashboard {
     private final JFrame frame;
     private final MazePanel mazePanel;
     private final RewardGraphPanel graphPanel;
+    private final JLabel learningLabel;
     private final JLabel episodeLabel;
     private final JLabel stepLabel;
     private final JLabel rewardLabel;
     private final JLabel visitedLabel;
+    private final JLabel epsilonLabel;
+    private final JLabel qStatesLabel;
     private final JLabel statusLabel;
     private final JTextArea logArea;
 
@@ -57,19 +60,25 @@ public class Dashboard {
         mazePanel = new MazePanel();
         graphPanel = new RewardGraphPanel();
 
+        learningLabel = statLabel("RL: Q-learning");
         episodeLabel = statLabel("Episode: -");
         stepLabel = statLabel("Step: 0");
         rewardLabel = statLabel("Total reward: 0.0");
         visitedLabel = statLabel("Visited: 0");
+        epsilonLabel = statLabel("Explore ε: -");
+        qStatesLabel = statLabel("Q-states: 0");
         statusLabel = statLabel("Status: Idle");
 
         JPanel stats = new JPanel();
         stats.setLayout(new java.awt.GridLayout(0, 1, 4, 4));
         stats.setBorder(new EmptyBorder(8, 8, 8, 8));
+        stats.add(learningLabel);
         stats.add(episodeLabel);
         stats.add(stepLabel);
         stats.add(rewardLabel);
         stats.add(visitedLabel);
+        stats.add(epsilonLabel);
+        stats.add(qStatesLabel);
         stats.add(statusLabel);
 
         JButton pauseButton = new JButton("Pause / Resume");
@@ -155,6 +164,20 @@ public class Dashboard {
     }
 
     public void refresh(Maze maze, Robot robot, OccupancyMap map, int step, double totalReward, String lastCommand) {
+        refresh(maze, robot, map, step, totalReward, lastCommand, 0.0, 0, 0);
+    }
+
+    public void refresh(
+            Maze maze,
+            Robot robot,
+            OccupancyMap map,
+            int step,
+            double totalReward,
+            String lastCommand,
+            double epsilon,
+            int qStates,
+            int updates
+    ) {
         // Copy primitive state so the EDT paint does not race the mission thread.
         final int rx = robot.getX();
         final int ry = robot.getY();
@@ -166,6 +189,8 @@ public class Dashboard {
             stepLabel.setText("Step: " + step);
             rewardLabel.setText(String.format("Total reward: %.1f", totalReward));
             visitedLabel.setText("Visited: " + visited);
+            epsilonLabel.setText(String.format("Explore ε: %.2f", epsilon));
+            qStatesLabel.setText("Q-states: " + qStates + "  (updates " + updates + ")");
             statusLabel.setText("Status: " + lastCommand);
             mazePanel.updateScene(maze, snapshot, map.getWidth(), map.getHeight(), rx, ry, heading, map);
             mazePanel.repaint();

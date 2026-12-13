@@ -16,6 +16,11 @@ class BrainTests(unittest.TestCase):
         reward = score_transition(bumped=False, at_exit=True, is_new_cell=True)
         self.assertGreater(reward, 50)
 
+    def test_revisit_is_worse_than_new_cell(self) -> None:
+        fresh = score_transition(bumped=False, at_exit=False, is_new_cell=True)
+        again = score_transition(bumped=False, at_exit=False, is_new_cell=False)
+        self.assertGreater(fresh, again)
+
     def test_memory_marks_new_cells(self) -> None:
         mem = Memory()
         self.assertTrue(mem.mark_visited(1, 1))

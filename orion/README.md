@@ -58,10 +58,19 @@ java -cp out orion.Main --maze easy --terminal --episodes 10 --delay 120
 - `--terminal` — animate ORION as a moving `o` dot in the terminal.
 - `--headless` — skip the Swing window (also enables the terminal dot view).
 
+## Reinforcement learning
+
+ORION’s Python brain uses **Q-learning** (a reinforcement learning algorithm):
+
+- try a move → get a reward → update a Q-table → prefer better moves next time
+
+See [`docs/REINFORCEMENT_LEARNING.md`](docs/REINFORCEMENT_LEARNING.md).  
+Learning is saved in `python/data/q_table.json` (use `python3 -m brain.server --fresh` to reset).
+
 ## What you should see
 
-- A Swing window with the maze, robot, explored cells, step count, and a reward graph.
-- In the Python terminal: episode summaries as ORION learns.
+- A Swing window with the maze, yellow robot dot, RL stats (ε / Q-states), and a reward graph.
+- In the Python terminal: episode summaries and a learning-curve line.
 - Over many episodes, ORION usually reaches the exit in fewer steps.
 
 ## Beginner ideas to try next

@@ -67,19 +67,23 @@ Python answers:
 
 That split matters later: the same Python brain can drive real motors.
 
-## Step 5 — Memory, rewards, Q-learning
+## Step 5 — Reinforcement learning (Q-learning)
+
+This **is** reinforcement learning: the brain gets a reward after each move and updates a table of “how good was that?”
 
 | File | Job |
 |------|-----|
 | `memory.py` | Remembers visited cells |
-| `rewards.py` | Scores each outcome (−1 step, −10 bump, +100 exit, …) |
-| `q_learning.py` | Stores “how good is action A in situation S?” |
+| `rewards.py` | Scores each outcome (−1 step, wall bump, revisit, +100 exit, …) |
+| `q_learning.py` | Stores and updates Q-values; can save/load `data/q_table.json` |
 | `decisions.py` | Builds a state key and picks an action |
 
 **Q-learning in one sentence:**  
 try things, remember which actions led to better rewards, slowly prefer those actions.
 
 **Epsilon-greedy:** most of the time pick the best known action; sometimes pick a random one so ORION keeps exploring.
+
+More detail: [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md).
 
 ## Step 6 — Mission control
 

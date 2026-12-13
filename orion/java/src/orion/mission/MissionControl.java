@@ -90,7 +90,10 @@ public class MissionControl {
 
         BrainClient.BrainReply resetReply = brain.sendReset(episode);
         dashboard.beginEpisode(episode, resetReply.message);
-        dashboard.refresh(maze, robot, map, 0, 0.0, "Episode " + episode + " started");
+        dashboard.refresh(
+                maze, robot, map, 0, 0.0, "Episode " + episode + " started",
+                resetReply.epsilon, resetReply.qStates, resetReply.updates
+        );
         terminalDot.showFrame(maze, robot, episode, 0, "START");
 
         boolean bumped = false;
@@ -120,7 +123,10 @@ public class MissionControl {
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
                 boolean exited = maze.isExit(robot.getX(), robot.getY());
-                dashboard.refresh(maze, robot, map, step, reply.totalReward, command);
+                dashboard.refresh(
+                        maze, robot, map, step, reply.totalReward, command,
+                        reply.epsilon, reply.qStates, reply.updates
+                );
                 dashboard.recordReward(reply.reward);
                 dashboard.endEpisode(episode, step, reply.totalReward, exited);
                 terminalDot.showFrame(maze, robot, episode, step, command);
@@ -134,7 +140,10 @@ public class MissionControl {
             map.markRobotCell(robot, maze);
             map.updateFromSensors(robot, sensors);
 
-            dashboard.refresh(maze, robot, map, step, reply.totalReward, command);
+            dashboard.refresh(
+                    maze, robot, map, step, reply.totalReward, command,
+                    reply.epsilon, reply.qStates, reply.updates
+            );
             dashboard.recordReward(reply.reward);
             terminalDot.showFrame(maze, robot, episode, step, command);
 
@@ -153,7 +162,10 @@ public class MissionControl {
                         bumped,
                         step
                 );
-                dashboard.refresh(maze, robot, map, step, finalReply.totalReward, "STOP");
+                dashboard.refresh(
+                        maze, robot, map, step, finalReply.totalReward, "STOP",
+                        finalReply.epsilon, finalReply.qStates, finalReply.updates
+                );
                 dashboard.recordReward(finalReply.reward);
                 dashboard.endEpisode(episode, step, finalReply.totalReward, true);
                 terminalDot.showFrame(maze, robot, episode, step, "EXIT");
