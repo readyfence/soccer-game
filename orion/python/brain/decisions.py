@@ -346,6 +346,22 @@ def prefer_debris_action(observation: dict, actions: list[str], memory: Memory |
                 break
 
     if best_dir is None:
+        # Incomplete map: BFS can't reach the crumb yet. Explore unvisited
+        # frontier FIRST — Manhattan-into-visited pockets (level4 left spur)
+        # forever loops (3,3)↔(1,3) while (1,4) south stays unknown.
+        unvisited_opts: list[tuple[int, str]] = []
+        for compass, is_open in open_dirs.items():
+            if not is_open:
+                continue
+            nx, ny = cell_ahead(x, y, compass)
+            if (nx, ny) not in memory.visited and (nx, ny) not in memory.known_traps:
+                # Rank by Manhattan so we expand toward the crumb's side of the map.
+                unvisited_opts.append((_manhattan(nx, ny, target.x, target.y), compass))
+        if unvisited_opts:
+            unvisited_opts.sort(key=lambda t: t[0])
+            best_dir = unvisited_opts[0][1]
+
+    if best_dir is None:
         # Prefer any open FORWARD that reduces Manhattan (don't face a wall
         # just because the axis-aligned "want" heading is blocked).
         ahead = cell_ahead(x, y, heading)
@@ -356,13 +372,15 @@ def prefer_debris_action(observation: dict, actions: list[str], memory: Memory |
             if not is_open:
                 continue
             nx, ny = cell_ahead(x, y, compass)
+            if memory is not None and (nx, ny) in memory.known_traps:
+                continue
             d = _manhattan(nx, ny, target.x, target.y)
             if d < best_d:
                 best_d = d
                 best_dir = compass
 
     if best_dir is None:
-        # No open step improves this target — try another pile via BFS / Manhattan.
+        # No open step improves this target — try another pile via BFS / frontier.
         for entry in memory.uncollected_debris():
             if entry is target:
                 continue
@@ -376,6 +394,17 @@ def prefer_debris_action(observation: dict, actions: list[str], memory: Memory |
                         break
             if best_dir is not None:
                 break
+            alt_unvis: list[tuple[int, str]] = []
+            for compass, is_open in open_dirs.items():
+                if not is_open:
+                    continue
+                nx, ny = cell_ahead(x, y, compass)
+                if (nx, ny) not in memory.visited and (nx, ny) not in memory.known_traps:
+                    alt_unvis.append((_manhattan(nx, ny, entry.x, entry.y), compass))
+            if alt_unvis:
+                alt_unvis.sort(key=lambda t: t[0])
+                best_dir = alt_unvis[0][1]
+                break
             for compass, is_open in open_dirs.items():
                 if not is_open:
                     continue
@@ -386,19 +415,10 @@ def prefer_debris_action(observation: dict, actions: list[str], memory: Memory |
             if best_dir is not None:
                 break
         if best_dir is None:
-            # Still stuck: turn toward any open corridor (prefer unvisited).
             for compass, is_open in open_dirs.items():
-                if not is_open:
-                    continue
-                nx, ny = cell_ahead(x, y, compass)
-                if (nx, ny) not in memory.visited:
+                if is_open:
                     best_dir = compass
                     break
-            if best_dir is None:
-                for compass, is_open in open_dirs.items():
-                    if is_open:
-                        best_dir = compass
-                        break
 
     want = best_dir or _heading_toward(x, y, target.x, target.y)
     if want is None or want not in order:

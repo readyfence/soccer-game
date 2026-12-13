@@ -339,6 +339,24 @@ class DebrisNavFixTests(unittest.TestCase):
         choice = prefer_debris_action(obs_e, suggest_actions(obs_e, memory=mem), mem)
         self.assertEqual(choice, "TURN_LEFT")  # E → N, then eventually around; not FORWARD into wall
 
+    def test_frontier_before_manhattan_into_pocket(self) -> None:
+        """Incomplete map: don't Manhattan back into a visited pocket — explore south."""
+        from brain.decisions import prefer_debris_action
+
+        mem = Memory()
+        for cell in ((1, 1), (2, 1), (3, 1), (3, 2), (3, 3), (1, 3), (2, 3)):
+            mem.mark_visited(*cell)
+        mem.note_debris_sighting(item_id="D1", kind="crumb", x=9, y=3)
+        mem.items_total = 1
+        # At (1,3): east revisits pocket (Manhattan closer), south is unvisited frontier.
+        obs = {
+            "x": 1, "y": 3, "heading": "S", "front": 2, "left": 2, "right": 0,
+            "items_remaining": 1, "level": "level4-branches",
+            "exit_x": 9, "exit_y": 7,
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertEqual(prefer_debris_action(obs, actions, mem), "FORWARD")  # south frontier
+
     def test_exit_seek_after_chores(self) -> None:
         from brain.decisions import prefer_exit_action, decide
         from brain.q_learning import QLearningAgent
