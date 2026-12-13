@@ -1,0 +1,244 @@
+package orion.mission;
+
+import orion.dashboard.Dashboard;
+import orion.dashboard.TerminalDotView;
+import orion.maze.Curriculum;
+import orion.maze.Maze;
+import orion.navigation.BrainClient;
+import orion.sensors.DistanceSensor;
+
+/**
+ * MissionControl is the "conductor".
+ *
+ * Supports a single maze or a curriculum that gets harder after ORION
+ * masters the current level (fast exits in a row).
+ */
+public class MissionControl {
+    private final World world;
+    private final BrainClient brain;
+    private final Dashboard dashboard;
+    private final TerminalDotView terminalDot;
+    private final Curriculum curriculum;
+    private final boolean useCurriculum;
+    private final int maxSteps;
+    private final int stepDelayMs;
+
+    private volatile boolean running;
+    private volatile boolean pauseRequested;
+
+    public MissionControl(
+            World world,
+            BrainClient brain,
+            Dashboard dashboard,
+            TerminalDotView terminalDot,
+            Curriculum curriculum,
+            boolean useCurriculum,
+            int maxSteps,
+            int stepDelayMs
+    ) {
+        this.world = world;
+        this.brain = brain;
+        this.dashboard = dashboard;
+        this.terminalDot = terminalDot != null ? terminalDot : new TerminalDotView(false);
+        this.curriculum = curriculum;
+        this.useCurriculum = useCurriculum;
+        this.maxSteps = maxSteps;
+        this.stepDelayMs = stepDelayMs;
+    }
+
+    public void requestPauseToggle() {
+        pauseRequested = !pauseRequested;
+        dashboard.setStatus(pauseRequested ? "Paused" : "Running");
+    }
+
+    public void stop() {
+        running = false;
+    }
+
+    public void runEpisodes(int episodeCount) throws Exception {
+        running = true;
+        dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
+        for (int episode = 1; episode <= episodeCount && running; episode++) {
+            EpisodeResult result = runOneEpisode(episode);
+            if (result.reachedExit) {
+                String clearMsg = "ORION GOT THROUGH OK — episode " + episode
+                        + " | level " + world.getLevel().getName()
+                        + " | " + result.steps + " steps";
+                System.out.println("*** " + clearMsg + " ***");
+                dashboard.appendLog(clearMsg);
+                dashboard.setStatus("GOT THROUGH OK");
+            } else if (useCurriculum) {
+                System.out.println(
+                        "[mission] Episode " + episode + ": did NOT reach exit — "
+                                + "stay on " + world.getLevel().getName() + " until it gets through."
+                );
+                dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
+            }
+            if (useCurriculum && curriculum != null) {
+                boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
+                dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                if (advanced) {
+                    // Only happens after enough successful exits on the current maze.
+                    world.load(curriculum.current());
+                    dashboard.appendLog("Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    dashboard.appendLog(curriculum.statusLine());
+                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                    System.out.println("[mission] Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    System.out.println("[mission] " + curriculum.statusLine());
+                    world.getMaze().printToTerminal();
+                    System.out.println();
+                } else if (curriculum.isComplete()) {
+                    dashboard.appendLog("Curriculum complete — hardest maze mastered!");
+                    dashboard.setStatus("Curriculum complete");
+                    System.out.println("[mission] Curriculum complete — hardest maze mastered!");
+                    break;
+                }
+            }
+        }
+        if (running) {
+            dashboard.setStatus("Training finished");
+        } else {
+            dashboard.setStatus("Stopped");
+        }
+    }
+
+    private EpisodeResult runOneEpisode(int episode) throws Exception {
+        world.resetRobotToStart();
+        world.getMap().reset();
+        world.getMap().markRobotCell(world.getRobot(), world.getMaze());
+        world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
+
+        String levelName = world.getLevel().getName();
+        int levelIndex = world.getLevel().getIndex();
+
+        BrainClient.BrainReply resetReply = brain.sendReset(episode, levelName, levelIndex);
+        dashboard.beginEpisode(episode, resetReply.message);
+        dashboard.refresh(
+                world.getMaze(), world.getRobot(), world.getMap(), 0, 0.0,
+                "Episode " + episode + " started",
+                resetReply.epsilon, resetReply.qStates, resetReply.updates,
+                resetReply.lifetimeReward, resetReply.completions
+        );
+        terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
+
+        boolean bumped = false;
+        boolean reachedExit = false;
+        int finishedSteps = 0;
+
+        for (int step = 1; step <= maxSteps && running; step++) {
+            while (pauseRequested && running) {
+                sleepQuietly(50);
+            }
+            if (!running) {
+                break;
+            }
+
+            DistanceSensor.SensorReading reading = world.getSensors().readAll();
+            boolean atExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
+
+            BrainClient.BrainReply reply = brain.sendObservation(
+                    world.getRobot().getX(),
+                    world.getRobot().getY(),
+                    world.getRobot().getHeading(),
+                    reading.front(),
+                    reading.left(),
+                    reading.right(),
+                    atExit,
+                    bumped,
+                    step,
+                    levelName,
+                    levelIndex,
+                    world.getMaze().getExitX(),
+                    world.getMaze().getExitY(),
+                    maxSteps
+            );
+
+            String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
+            if (reply.done || "STOP".equals(command)) {
+                reachedExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
+                finishedSteps = step;
+                dashboard.refresh(
+                        world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
+                        reply.epsilon, reply.qStates, reply.updates, reply.lifetimeReward, reply.completions
+                );
+                dashboard.recordReward(reply.reward);
+                dashboard.endEpisode(episode, step, reply.totalReward, reachedExit, reply.lifetimeReward, reply.completions);
+                terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
+                terminalDot.showDone(reachedExit, step);
+                break;
+            }
+
+            world.getMotors().apply(command);
+            bumped = world.getMotors().wasLastMoveBlocked();
+
+            world.getMap().markRobotCell(world.getRobot(), world.getMaze());
+            world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
+
+            dashboard.refresh(
+                    world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
+                    reply.epsilon, reply.qStates, reply.updates, reply.lifetimeReward, reply.completions
+            );
+            dashboard.recordReward(reply.reward);
+            terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
+
+            if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
+                DistanceSensor.SensorReading finalReading = world.getSensors().readAll();
+                BrainClient.BrainReply finalReply = brain.sendObservation(
+                        world.getRobot().getX(),
+                        world.getRobot().getY(),
+                        world.getRobot().getHeading(),
+                        finalReading.front(),
+                        finalReading.left(),
+                        finalReading.right(),
+                        true,
+                        bumped,
+                        step,
+                        levelName,
+                        levelIndex,
+                        world.getMaze().getExitX(),
+                        world.getMaze().getExitY(),
+                        maxSteps
+                );
+                reachedExit = true;
+                finishedSteps = step;
+                dashboard.refresh(
+                        world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
+                        finalReply.epsilon, finalReply.qStates, finalReply.updates,
+                        finalReply.lifetimeReward, finalReply.completions
+                );
+                dashboard.recordReward(finalReply.reward);
+                dashboard.endEpisode(
+                        episode, step, finalReply.totalReward, true,
+                        finalReply.lifetimeReward, finalReply.completions
+                );
+                terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
+                terminalDot.showDone(true, step);
+                break;
+            }
+
+            if (step == maxSteps) {
+                finishedSteps = step;
+                dashboard.endEpisode(
+                        episode, step, reply.totalReward, false,
+                        reply.lifetimeReward, reply.completions
+                );
+                terminalDot.showDone(false, step);
+            }
+
+            sleepQuietly(stepDelayMs);
+        }
+
+        return new EpisodeResult(reachedExit, finishedSteps);
+    }
+
+    private static void sleepQuietly(int ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private record EpisodeResult(boolean reachedExit, int steps) {
+    }
+}

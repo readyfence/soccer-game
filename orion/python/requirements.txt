@@ -1,0 +1,2 @@
+# ORION brain uses only the Python standard library for now.
+# Add packages here later if you want NumPy, plotting, etc.
