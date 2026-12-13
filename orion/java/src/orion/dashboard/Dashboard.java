@@ -258,7 +258,8 @@ public class Dashboard {
         private char heading = 'E';
 
         MazePanel() {
-            setPreferredSize(new Dimension(460, 460));
+            setPreferredSize(new Dimension(560, 560));
+            setMinimumSize(new Dimension(420, 420));
             setBackground(PAPER);
             setBorder(BorderFactory.createTitledBorder(
                     BorderFactory.createLineBorder(INK, 2),
@@ -306,7 +307,7 @@ public class Dashboard {
             g2.setColor(PAPER);
             g2.fillRect(originX - 8, originY - 8, size * cols + 16, size * rows + 16);
 
-            float wallStroke = Math.max(3.5f, size / 5.5f);
+            float wallStroke = Math.max(5f, size / 4.2f);
             float thinStroke = Math.max(1.2f, size / 14f);
 
             // 1) Soft fill for open corridors (and visited shading).
