@@ -133,19 +133,30 @@ public final class SelfChecks {
                     && !gridFingerprint(a).equals(gridFingerprint(other))
                     && a.hasPathStartToExit();
         });
-        check("generated mazes include pits with a pit-free exit path", () -> {
+        check("generated mazes put 2-3 pits only at dead-end tips", () -> {
             Maze m = MazeGenerator.generate(15, 13, 99L);
             Maze m2 = MazeGenerator.generate(21, 19, 12345L);
-            return m.trapCount() > 0
+            return m.trapCount() >= 1
+                    && m.trapCount() <= 3
+                    && m.pitsOnlyAtDeadEndTerminals()
                     && m.hasPathStartToExit()
                     && m.hasPitFreePathStartToExit()
-                    && m2.trapCount() >= 3
+                    && m2.trapCount() >= 2
+                    && m2.trapCount() <= 3
+                    && m2.pitsOnlyAtDeadEndTerminals()
                     && m2.hasPitFreePathStartToExit()
                     && m.isWalkable(m.getStartX(), m.getStartY());
         });
-        check("every curriculum maze keeps a pit-free path", () -> {
+        check("every curriculum maze keeps pit-free path and dead-end-only pits", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
-                if (!level.getMaze().hasPitFreePathStartToExit()) {
+                Maze maze = level.getMaze();
+                if (!maze.hasPitFreePathStartToExit()) {
+                    return false;
+                }
+                if (!maze.pitsOnlyAtDeadEndTerminals()) {
+                    return false;
+                }
+                if (maze.trapCount() > 3) {
                     return false;
                 }
             }
@@ -161,11 +172,32 @@ public final class SelfChecks {
             RunGrade perfect = RunGrade.grade(10, 10, 0, 0);
             RunGrade trapped = RunGrade.grade(10, 10, 0, 2);
             RunGrade waste = RunGrade.grade(20, 10, 5, 0);
+            RunGrade deadEnd = RunGrade.grade(10, 10, 0, 0, 2);
             return perfect.score == 100
                     && trapped.score == 80
                     && trapped.trapPenalty == 20
                     && waste.score < 100
-                    && waste.revisitPenalty > 0;
+                    && waste.revisitPenalty > 0
+                    && deadEnd.deadEndPenalty == 10
+                    && deadEnd.score == 90;
+        });
+        check("simulated camera photographs landmarks", () -> {
+            Maze m = MazeGenerator.generate(15, 13, 42L);
+            orion.robot.Robot r = new orion.robot.Robot(m.getStartX(), m.getStartY(), 'E');
+            orion.hardware.CameraDriver cam = orion.hardware.HardwareFactory.createCamera(
+                    orion.hardware.HardwareFactory.Mode.SIMULATED, m, r
+            );
+            // Walk until we hit a landmark or give up.
+            boolean saw = false;
+            for (orion.maze.Landmark mark : m.allLandmarks()) {
+                r.setPosition(mark.x, mark.y);
+                var photo = cam.look();
+                if (photo.isPresent() && photo.get().signature().equals(mark.signature)) {
+                    saw = true;
+                    break;
+                }
+            }
+            return m.landmarkCount() >= 3 && saw;
         });
         check("levels 7-9 are larger than level 6", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();

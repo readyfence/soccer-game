@@ -5,17 +5,19 @@ import orion.motors.MotorController;
 import orion.motors.RealMotorDriver;
 import orion.robot.Robot;
 import orion.sensors.DistanceSensor;
+import orion.sensors.RealCamera;
 import orion.sensors.RealDistanceSensor;
+import orion.sensors.SimulatedCamera;
 
 /**
- * Chooses simulated or real motor / sensor drivers.
+ * Chooses simulated or real motor / sensor / camera drivers.
  *
  * Default is simulation. For real hardware later:
  *   --hardware real
  * or env ORION_HARDWARE=real
  *
  * Real stubs are intentionally incomplete — they document the seam Huxley
- * will fill when ORION runs on physical motors and sensors.
+ * will fill when ORION runs on physical motors, sensors, and a camera.
  */
 public final class HardwareFactory {
     public enum Mode {
@@ -55,6 +57,13 @@ public final class HardwareFactory {
         return switch (mode) {
             case SIMULATED -> new DistanceSensor(maze, robot);
             case REAL -> new RealDistanceSensor();
+        };
+    }
+
+    public static CameraDriver createCamera(Mode mode, Maze maze, Robot robot) {
+        return switch (mode) {
+            case SIMULATED -> new SimulatedCamera(maze, robot);
+            case REAL -> new RealCamera();
         };
     }
 }

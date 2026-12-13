@@ -135,65 +135,63 @@ public class MazeLevel {
                 "###########"
             }), 45, 3),
 
-            // Level 5: denser traps — long false corridors, tight turns, and corridor pits (T).
-            // Pit-free route remains around the hazards.
+            // Level 5: long false corridors + pits only at dead-end spur tips (T).
+            // Solution path START→EXIT never steps on a pit.
             new MazeLevel(5, "level5-traps", new Maze(new String[] {
                 "#############",
-                "#S#.......#.#",
+                "#S#.......#T#",
                 "#.#.#####.#.#",
                 "#...#...#...#",
                 "###.#.#.###.#",
-                "#...#T#..T..#",
+                "#...#.#.....#",
                 "#.###.#####.#",
                 "#.....#...#.#",
                 "#####.#.#.#.#",
-                "#.......#..E#",
+                "#T......#..E#",
                 "#############"
             }), 80, 3),
 
-            // Level 6: large maze with many dead ends, wrong turns, and spread pits.
-            // Pits sit off a verified pit-free route to EXIT.
+            // Level 6: many wrong turns; pits only at spur tips off the exit route.
             new MazeLevel(6, "level6-labyrinth", new Maze(new String[] {
                 "###############",
                 "#S..#.........#",
                 "###.#.#######.#",
-                "#...#.#....T#.#",
+                "#...#.#.....#.#",
                 "#.###.#.###.#.#",
                 "#.#...#...#...#",
                 "#.#.#####.#.###",
-                "#.#.....#.#...#",
-                "#.#####.#.###.#",
+                "#.#.....#.#..T#",
+                "#.#####.#.#####",
                 "#.....#.#.#...#",
                 "###.#.#.#.#.###",
                 "#T..#...#....E#",
                 "###############"
             }), 120, 3),
 
-            // Level 7: bigger grid, false corridors / dead ends, spread corridor pits.
+            // Level 7: gauntlet with dead-end spur pits (never on the through-path).
             new MazeLevel(7, "level7-gauntlet", new Maze(new String[] {
                 "#################",
                 "#S#.....#.......#",
                 "#.#.###.#.#####.#",
-                "#...#...#.#...#.#",
-                "#####.###.#.#.#.#",
-                "#.....#...#.#.T.#",
+                "#...#...#.#...#T#",
+                "#####.###.#.#.###",
+                "#.....#...#.#...#",
                 "#.###.#.###.###.#",
-                "#.#...#.....#...#",
-                "#.#.#########.#.#",
-                "#.#.....T.....#.#",
+                "#T#...#.....#...#",
+                "###.#########.#.#",
+                "#.#...........#.#",
                 "#.###########.#.#",
                 "#.............#E#",
                 "#################"
             }), 160, 3),
 
-            // Level 8: long winding path with wrong-turn pockets and pits.
-            // Pits sit off a verified pit-free route to EXIT.
+            // Level 8: winding path; pits only at dead-end terminals.
             new MazeLevel(8, "level8-snarl", new Maze(new String[] {
                 "###################",
-                "#S..#T........#...#",
+                "#S..#.........#...#",
                 "###.#.#######.#.#.#",
-                "#...#.#.....#...#.#",
-                "#.###.#.###.#####.#",
+                "#...#.#.....#...#T#",
+                "#.###.#.###.#######",
                 "#.#...#...#.......#",
                 "#.#.#####.#######.#",
                 "#.#.....#.#.....#.#",
@@ -206,7 +204,7 @@ public class MazeLevel {
                 "###################"
             }), 200, 3),
 
-            // Level 9: hardest — dense dead ends, false spurs, choke points, pits.
+            // Level 9: dense spurs; pits only at dead-end tips (camera landmarks nearby).
             new MazeLevel(9, "level9-nightmare", new Maze(new String[] {
                 "#####################",
                 "#S#.........#.......#",
@@ -215,7 +213,7 @@ public class MazeLevel {
                 "#####.###.#.#.#.#.#.#",
                 "#.....#...#.#...#.#.#",
                 "#.###.#.###.#####.#.#",
-                "#.#...#......T....#.#",
+                "#.#...#...........#.#",
                 "#.#.###############.#",
                 "#.#...............#.#",
                 "#.###############.#.#",
@@ -223,7 +221,7 @@ public class MazeLevel {
                 "#.#.###.#.#######.#.#",
                 "#...#...#.#.....#...#",
                 "#####.###.#.###.#####",
-                "#.......#T..#.......#",
+                "#......T#...#T......#",
                 "#.#############.###.#",
                 "#.................#E#",
                 "#####################"

@@ -1,8 +1,9 @@
 """
 Honest school grading for ORION clears.
 
-100 is hard: needs a shortest-path clear, no wasted revisits, no traps.
-Traps cost 10 points each (stackable, floor at 0).
+100 is hard: needs a shortest-path clear, no wasted revisits, no pits,
+and no dead-end re-entries after the camera already warned us.
+Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ class SchoolGrade:
     revisit_penalty: int
     trap_hits: int
     trap_penalty: int
+    dead_end_reentries: int
+    dead_end_penalty: int
     score: int
     steps: int
     shortest: int
@@ -27,6 +30,8 @@ class SchoolGrade:
             "revisit_penalty": self.revisit_penalty,
             "trap_hits": self.trap_hits,
             "trap_penalty": self.trap_penalty,
+            "dead_end_reentries": self.dead_end_reentries,
+            "dead_end_penalty": self.dead_end_penalty,
             "score": self.score,
             "steps": self.steps,
             "shortest": self.shortest,
@@ -36,7 +41,8 @@ class SchoolGrade:
     def log_line(self) -> str:
         return (
             f"score {self.score}/100 | base {self.base} | "
-            f"revisit -{self.revisit_penalty} | traps {self.trap_hits}x-10"
+            f"revisit -{self.revisit_penalty} | traps {self.trap_hits}x-10 | "
+            f"deadend -{self.dead_end_penalty}"
         )
 
 
@@ -46,6 +52,7 @@ def grade_clear(
     shortest: int,
     wasted_revisits: int,
     trap_hits: int,
+    dead_end_reentries: int = 0,
 ) -> SchoolGrade:
     safe_steps = max(int(steps), 1)
     safe_shortest = max(int(shortest), 1)
@@ -57,12 +64,16 @@ def grade_clear(
     revisit_penalty = min(40, max(0, int(wasted_revisits)) * 3)
     trap_hits_i = max(0, int(trap_hits))
     trap_penalty = trap_hits_i * 10
-    score = max(0, base - revisit_penalty - trap_penalty)
+    dead_n = max(0, int(dead_end_reentries))
+    dead_end_penalty = min(25, dead_n * 5)
+    score = max(0, base - revisit_penalty - trap_penalty - dead_end_penalty)
     return SchoolGrade(
         base=base,
         revisit_penalty=revisit_penalty,
         trap_hits=trap_hits_i,
         trap_penalty=trap_penalty,
+        dead_end_reentries=dead_n,
+        dead_end_penalty=dead_end_penalty,
         score=score,
         steps=safe_steps,
         shortest=safe_shortest,

@@ -44,6 +44,7 @@ class BrainSession:
         self.steps = 0
         self.episode_results: list[dict[str, Any]] = []
         self.current_level = "default"
+        self.current_seed: int | None = None
         self.episode_finished = True
         self.fail_streak = 0
         self.shortest_hint: int | None = None
@@ -78,6 +79,7 @@ class BrainSession:
                 shortest=shortest,
                 wasted_revisits=self.memory.wasted_revisits,
                 trap_hits=self.memory.trap_hits,
+                dead_end_reentries=self.memory.dead_end_reentries,
             )
             self.last_grade = grade
         result = {
@@ -103,10 +105,15 @@ class BrainSession:
 
         episode = int(message.get("episode", 1))
         level = str(message.get("level", "default"))
-        layout_changed = level != self.current_level
-        if message.get("seed") is not None:
-            # New seed always means a new layout — forget traps from the old map.
-            layout_changed = True
+        seed_raw = message.get("seed")
+        seed = int(seed_raw) if seed_raw is not None else None
+        # Only clear pit/landmark memory when the layout actually changes.
+        layout_changed = level != self.current_level or (
+            seed is not None and self.current_seed is not None and seed != self.current_seed
+        )
+        # First episode of a run: adopt seed without treating as a changeover wipe.
+        if self.current_seed is None and seed is not None:
+            self.current_seed = seed
 
         if self.memory.episode > 0:
             self.agent.decay_epsilon()
@@ -116,9 +123,11 @@ class BrainSession:
             self.agent.epsilon = max(self.agent.epsilon, min(0.40, self.agent.epsilon + 0.18))
             self.fail_streak = 0
             self.memory.clear_traps()
+            self.memory.clear_landmarks()
+            self.memory.write_album_file()
             print(
-                f"[brain] Level/layout changed {self.current_level} → {level}; "
-                f"epsilon bumped to {self.agent.epsilon:.3f}; trap memory cleared"
+                f"[brain] Level/layout changed {self.current_level}/{self.current_seed} → {level}/{seed}; "
+                f"epsilon bumped to {self.agent.epsilon:.3f}; pit+landmark memory cleared"
             )
         elif self.fail_streak > 0 and self.fail_streak % 5 == 0:
             before = self.agent.epsilon
@@ -129,6 +138,8 @@ class BrainSession:
                     f"(epsilon {before:.3f} → {self.agent.epsilon:.3f})"
                 )
         self.current_level = level
+        if seed is not None:
+            self.current_seed = seed
         self.memory.reset(episode)
         self.tracker.reset()
         self.total_reward = 0.0
@@ -142,9 +153,10 @@ class BrainSession:
         shortest = message.get("shortest")
         self.shortest_hint = int(shortest) if shortest is not None else None
         print(
-            f"[brain] RL episode {episode} | level={level} | epsilon={self.agent.epsilon:.3f} "
-            f"| Q-states={self.agent.state_count()} | completions={self.successful_completions} "
-            f"| lifetime_reward={self.lifetime_reward:.1f}"
+            f"[brain] RL episode {episode} | level={level} seed={self.current_seed} | "
+            f"epsilon={self.agent.epsilon:.3f} | Q-states={self.agent.state_count()} | "
+            f"completions={self.successful_completions} | known_pits={len(self.memory.known_traps)} | "
+            f"lifetime_reward={self.lifetime_reward:.1f}"
         )
         return {
             "type": "ack",
@@ -170,13 +182,36 @@ class BrainSession:
         if message.get("shortest") is not None:
             self.shortest_hint = int(message["shortest"])
 
-        # Was this step a legitimate backtrack onto the previous stack cell?
-        prev = self.memory.previous_cell()
-        is_backtrack = prev is not None and (x, y) == prev and self.last_action == "FORWARD"
-        is_new = self.memory.mark_visited(x, y, is_backtrack=is_backtrack)
+        # Only count visits when ORION actually moves. Turning in place is NOT a revisit
+        # (old bug: every TURN observation re-hit the same cell and capped revisit −40 → F's).
+        moved = self.last_x is None or self.last_y is None or (x, y) != (self.last_x, self.last_y)
+        is_new = False
+        is_backtrack = False
+        if moved:
+            prev = self.memory.previous_cell()
+            is_backtrack = prev is not None and (x, y) == prev and self.last_action == "FORWARD"
+            is_new = self.memory.mark_visited(x, y, is_backtrack=is_backtrack)
+        elif (x, y) not in self.memory.visited:
+            # First observation of an episode (reset leaves last_x None usually, but be safe).
+            is_new = self.memory.mark_visited(x, y, is_backtrack=False)
 
-        if on_trap:
+        if on_trap and moved:
             self.memory.note_trap(x, y)
+
+        # Camera landmark photo — only when we step onto the cell (not every turn-in-place).
+        if moved and (message.get("has_landmark") or message.get("landmark_signature")):
+            sig = str(message.get("landmark_signature") or "")
+            if sig:
+                self.memory.note_landmark(
+                    landmark_id=str(message.get("landmark_id") or "?"),
+                    signature=sig,
+                    symbol=str(message.get("landmark_symbol") or "?"),
+                    color=str(message.get("landmark_color") or "slate"),
+                    x=x,
+                    y=y,
+                    is_backtrack=is_backtrack,
+                )
+                self.memory.write_album_file()
 
         if self.tracker.best_distance is None and exit_x_i is not None and exit_y_i is not None:
             self.tracker.best_distance = manhattan(x, y, exit_x_i, exit_y_i)
@@ -214,6 +249,8 @@ class BrainSession:
                 f"[brain] EXIT in {self.steps} steps | reward={self.total_reward:.1f} "
                 f"| visited={self.memory.visited_count()} | traps={self.memory.trap_hits} "
                 f"| wasted_revisits={self.memory.wasted_revisits} "
+                f"| dead_end_reentries={self.memory.dead_end_reentries} "
+                f"| album={len(self.memory.landmark_album)} "
                 f"| completions={self.successful_completions}"
             )
             if grade is not None:
@@ -254,6 +291,8 @@ class BrainSession:
             "trap_hits": self.memory.trap_hits,
             "known_traps": len(self.memory.known_traps),
             "dead_ends": len(self.memory.dead_ends),
+            "dead_end_reentries": self.memory.dead_end_reentries,
+            "landmark_album": self.memory.album_list(),
         }
         if breakdown is not None:
             reply["breakdown"] = breakdown.as_dict()

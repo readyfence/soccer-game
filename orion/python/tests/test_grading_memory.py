@@ -88,6 +88,101 @@ class MemoryTrapTests(unittest.TestCase):
         mem.mark_visited(1, 1, is_backtrack=False)
         self.assertEqual(mem.wasted_revisits, 1)
 
+    def test_pit_memory_survives_reset_same_layout(self) -> None:
+        mem = Memory()
+        mem.note_trap(3, 3)
+        mem.reset(episode=2)
+        self.assertTrue(mem.is_known_trap(3, 3))
+        mem.clear_traps()
+        self.assertFalse(mem.is_known_trap(3, 3))
+
+
+class LandmarkCameraTests(unittest.TestCase):
+    def test_dead_end_landmark_reentry_penalized(self) -> None:
+        mem = Memory()
+        mem.note_landmark(
+            landmark_id="L1",
+            signature="L1|★|coral|2,1",
+            symbol="★",
+            color="coral",
+            x=2,
+            y=1,
+        )
+        mem.mark_dead_end(3, 1)  # tags last landmark as dead-end spur
+        self.assertTrue(mem.is_dead_end_landmark("L1|★|coral|2,1"))
+        # Re-enter the tagged landmark without backtracking → grade hit.
+        mem.note_landmark(
+            landmark_id="L1",
+            signature="L1|★|coral|2,1",
+            symbol="★",
+            color="coral",
+            x=2,
+            y=1,
+            is_backtrack=False,
+        )
+        self.assertEqual(mem.dead_end_reentries, 1)
+        g = grade_clear(
+            steps=20, shortest=10, wasted_revisits=0, trap_hits=0, dead_end_reentries=1
+        )
+        self.assertEqual(g.dead_end_penalty, 5)
+        self.assertEqual(g.score, g.base - 5)
+
+    def test_nav_avoids_forward_into_known_dead_end_cell(self) -> None:
+        mem = Memory()
+        mem.mark_visited(1, 1)
+        mem.mark_dead_end(2, 1)  # tip ahead
+        obs = {
+            "x": 1,
+            "y": 1,
+            "heading": "E",
+            "front": 2,
+            "left": 1,
+            "right": 1,
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertNotIn("FORWARD", actions)
+        self.assertTrue(actions)
+
+    def test_through_path_landmark_not_falsely_tagged(self) -> None:
+        mem = Memory()
+        mem.note_landmark(
+            landmark_id="L2",
+            signature="sig-path",
+            symbol="●",
+            color="sky",
+            x=5,
+            y=1,
+        )
+        # Dead end far away must not tag the through-path landmark.
+        mem.mark_dead_end(1, 3)
+        self.assertFalse(mem.is_dead_end_landmark("sig-path"))
+        obs = {
+            "x": 5,
+            "y": 1,
+            "heading": "S",
+            "front": 2,
+            "left": 1,
+            "right": 0,
+            "landmark_signature": "sig-path",
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertIn("FORWARD", actions)
+
+    def test_landmark_album_survives_episode_reset(self) -> None:
+        mem = Memory()
+        mem.note_landmark(
+            landmark_id="L2",
+            signature="sig-keep",
+            symbol="●",
+            color="sky",
+            x=4,
+            y=2,
+        )
+        mem.reset(episode=3)
+        self.assertIn("sig-keep", mem.landmark_album)
+        mem.clear_landmarks()
+        self.assertEqual(len(mem.landmark_album), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

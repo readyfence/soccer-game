@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import orion.mapping.OccupancyMap;
+import orion.maze.Landmark;
 import orion.maze.Maze;
 import orion.maze.RunGrade;
 import orion.robot.Robot;
@@ -109,11 +110,35 @@ public final class LiveMazeSnapshot {
             json.append("\"revisit_penalty\":").append(grade.revisitPenalty).append(',');
             json.append("\"trap_hits\":").append(grade.trapHits).append(',');
             json.append("\"trap_penalty\":").append(grade.trapPenalty).append(',');
+            json.append("\"dead_end_reentries\":").append(grade.deadEndReentries).append(',');
+            json.append("\"dead_end_penalty\":").append(grade.deadEndPenalty).append(',');
             json.append("\"steps\":").append(grade.steps).append(',');
             json.append("\"shortest\":").append(grade.shortest).append(',');
             json.append("\"wasted_revisits\":").append(grade.wastedRevisits);
             json.append("},");
         }
+
+        json.append("\"landmarks\":[");
+        boolean firstLandmark = true;
+        for (Landmark mark : maze.allLandmarks()) {
+            if (!firstLandmark) {
+                json.append(',');
+            }
+            firstLandmark = false;
+            json.append('{');
+            appendString(json, "id", mark.id);
+            json.append(',');
+            appendString(json, "symbol", mark.symbol);
+            json.append(',');
+            appendString(json, "color", mark.color);
+            json.append(',');
+            appendString(json, "signature", mark.signature);
+            json.append(',');
+            json.append("\"x\":").append(mark.x).append(',');
+            json.append("\"y\":").append(mark.y);
+            json.append('}');
+        }
+        json.append("],");
 
         json.append("\"traps\":[");
         boolean firstTrap = true;
