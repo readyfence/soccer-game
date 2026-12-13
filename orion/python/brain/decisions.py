@@ -111,11 +111,7 @@ def suggest_actions(
         if memory is not None:
             memory.mark_dead_end(x, y)
 
-    # Camera recognition: standing on a known dead-end landmark → don't go deeper.
-    landmark_sig = observation.get("landmark_signature") or observation.get("landmark_sig")
-    at_dead_end_landmark = bool(
-        memory is not None and memory.is_dead_end_landmark(str(landmark_sig) if landmark_sig else None)
-    )
+    known_dead_ends = memory.dead_ends if memory is not None else set()
 
     if "FORWARD" in actions:
         ahead = (nx, ny)
@@ -124,9 +120,12 @@ def suggest_actions(
         if ahead in known_traps:
             actions = [a for a in actions if a != "FORWARD"]
 
-        if at_dead_end_landmark and "FORWARD" in actions:
+        # Don't walk forward into a cell already marked as a dead-end tip / spur end.
+        # (Camera album tags are informational; blocking uses cell memory, not a
+        # blanket "I'm on a tagged landmark so never FORWARD" rule — that trapped
+        # ORION on through-path landmarks like level2's top corridor.)
+        if ahead in known_dead_ends and "FORWARD" in actions:
             prev = memory.previous_cell() if memory is not None else None
-            # Only allow FORWARD when it is true backtracking out of the spur.
             if prev is None or ahead != prev:
                 actions = [a for a in actions if a != "FORWARD"]
 

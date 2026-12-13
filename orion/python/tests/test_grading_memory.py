@@ -127,29 +127,46 @@ class LandmarkCameraTests(unittest.TestCase):
         self.assertEqual(g.dead_end_penalty, 5)
         self.assertEqual(g.score, g.base - 5)
 
-    def test_nav_avoids_known_dead_end_landmark_forward(self) -> None:
+    def test_nav_avoids_forward_into_known_dead_end_cell(self) -> None:
         mem = Memory()
-        mem.note_landmark(
-            landmark_id="L1",
-            signature="sig-dead",
-            symbol="★",
-            color="coral",
-            x=2,
-            y=1,
-        )
-        mem.dead_end_landmark_sigs.add("sig-dead")
+        mem.mark_visited(1, 1)
+        mem.mark_dead_end(2, 1)  # tip ahead
         obs = {
-            "x": 2,
+            "x": 1,
             "y": 1,
             "heading": "E",
             "front": 2,
             "left": 1,
             "right": 1,
-            "landmark_signature": "sig-dead",
         }
         actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
         self.assertNotIn("FORWARD", actions)
         self.assertTrue(actions)
+
+    def test_through_path_landmark_not_falsely_tagged(self) -> None:
+        mem = Memory()
+        mem.note_landmark(
+            landmark_id="L2",
+            signature="sig-path",
+            symbol="●",
+            color="sky",
+            x=5,
+            y=1,
+        )
+        # Dead end far away must not tag the through-path landmark.
+        mem.mark_dead_end(1, 3)
+        self.assertFalse(mem.is_dead_end_landmark("sig-path"))
+        obs = {
+            "x": 5,
+            "y": 1,
+            "heading": "S",
+            "front": 2,
+            "left": 1,
+            "right": 0,
+            "landmark_signature": "sig-path",
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertIn("FORWARD", actions)
 
     def test_landmark_album_survives_episode_reset(self) -> None:
         mem = Memory()

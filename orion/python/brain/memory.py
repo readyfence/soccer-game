@@ -138,15 +138,11 @@ class Memory:
 
     def mark_dead_end(self, x: int, y: int) -> None:
         self.dead_ends.add((x, y))
-        # Tag the most recent landmark photo as "this way leads to a dead end".
-        if self.last_landmark_sig:
-            self.dead_end_landmark_sigs.add(self.last_landmark_sig)
-            entry = self.landmark_album.get(self.last_landmark_sig)
-            if entry is not None:
-                entry.dead_end = True
-        # If this cell itself has a landmark in the album, tag it too.
+        # Tag only landmarks on this tip or on the immediate approach cell — never a
+        # distant "last photo" on the through-path (that falsely blocked exits).
         for entry in self.landmark_album.values():
-            if entry.x == x and entry.y == y:
+            dist = abs(entry.x - x) + abs(entry.y - y)
+            if dist <= 1:
                 entry.dead_end = True
                 self.dead_end_landmark_sigs.add(entry.signature)
 
