@@ -81,6 +81,24 @@ public final class SelfChecks {
             return c.getLevelIndex() == 0 && c.getStreak() == 0
                     && c.current().getName().equals("level1-open");
         });
+        check("hard-tier restart skips easy mazes", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            c.resetToHardPractice();
+            return c.getLevelIndex() == MazeLevel.hardPracticeStartIndex()
+                    && c.current().getIndex() >= 5;
+        });
+        check("levels 7-9 are larger than level 6", () -> {
+            MazeLevel[] levels = MazeLevel.curriculum();
+            Maze l6 = null;
+            Maze last = levels[levels.length - 1].getMaze();
+            for (MazeLevel level : levels) {
+                if (level.getName().equals("level6-labyrinth")) {
+                    l6 = level.getMaze();
+                }
+            }
+            return l6 != null
+                    && last.getWidth() * last.getHeight() > l6.getWidth() * l6.getHeight();
+        });
         check("all curriculum mazes parse", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
                 Maze m = level.getMaze();

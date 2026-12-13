@@ -100,16 +100,17 @@ public class MissionControl {
                     world.getMaze().printToTerminal();
                     System.out.println();
                 } else if (curriculum.isComplete()) {
-                    // Restart the ladder so continuous / forever runs never idle-stop.
-                    curriculum.resetToStart();
+                    // Do NOT drop back to easy level-1 — jump to the hard tier and climb again.
+                    curriculum.resetToHardPractice();
                     world.load(curriculum.current());
-                    dashboard.appendLog("Hardest maze mastered — restarting ladder at "
+                    dashboard.appendLog("Hardest maze mastered — hard-tier restart at "
                             + world.getLevel().getName());
                     dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
-                    dashboard.setStatus("Restarting ladder");
+                    dashboard.setStatus("Hard-tier restart");
                     System.out.println(
-                            "[mission] Hardest maze mastered — restarting curriculum at "
+                            "[mission] Hardest maze mastered — hard-tier restart at "
                                     + world.getLevel().getName()
+                                    + " (skipping easy mazes)"
                     );
                     System.out.println("[mission] " + curriculum.statusLine());
                     world.getMaze().printToTerminal();

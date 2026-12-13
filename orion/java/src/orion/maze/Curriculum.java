@@ -51,9 +51,25 @@ public class Curriculum {
         return levelIndex >= levels.length - 1 && streak >= current().getMasteryStreakNeeded();
     }
 
-    /** Start the ladder over from level 1 (used for continuous forever training). */
+    /** Start the ladder over from level 1. */
     public void resetToStart() {
         levelIndex = 0;
+        streak = 0;
+    }
+
+    /**
+     * After a full clear, jump back to the hard tier (not the easy teaching mazes)
+     * so forever training keeps feeling challenging.
+     */
+    public void resetToHardPractice() {
+        int hard = MazeLevel.hardPracticeStartIndex();
+        if (hard < 0) {
+            hard = 0;
+        }
+        if (hard >= levels.length) {
+            hard = levels.length - 1;
+        }
+        levelIndex = hard;
         streak = 0;
     }
 
