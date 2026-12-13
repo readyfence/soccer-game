@@ -9,6 +9,7 @@ import java.util.List;
 
 import orion.mapping.OccupancyMap;
 import orion.maze.Maze;
+import orion.maze.RunGrade;
 import orion.robot.Robot;
 
 /**
@@ -47,7 +48,7 @@ public final class LiveMazeSnapshot {
             int step,
             String command
     ) {
-        write(maze, robot, map, levelName, 0L, episode, step, command);
+        write(maze, robot, map, levelName, 0L, episode, step, command, null);
     }
 
     public void write(
@@ -59,6 +60,20 @@ public final class LiveMazeSnapshot {
             int episode,
             int step,
             String command
+    ) {
+        write(maze, robot, map, levelName, seed, episode, step, command, null);
+    }
+
+    public void write(
+            Maze maze,
+            Robot robot,
+            OccupancyMap map,
+            String levelName,
+            long seed,
+            int episode,
+            int step,
+            String command,
+            RunGrade grade
     ) {
         beginEpisode(episode);
         trail.add(new int[] {robot.getX(), robot.getY()});
@@ -80,11 +95,41 @@ public final class LiveMazeSnapshot {
         json.append("\"height\":").append(maze.getHeight()).append(',');
         json.append("\"start\":[").append(maze.getStartX()).append(',').append(maze.getStartY()).append("],");
         json.append("\"exit\":[").append(maze.getExitX()).append(',').append(maze.getExitY()).append("],");
+        json.append("\"shortest\":").append(maze.shortestPathLength()).append(',');
         json.append("\"robot\":{");
         json.append("\"x\":").append(robot.getX()).append(',');
         json.append("\"y\":").append(robot.getY()).append(',');
         appendString(json, "heading", String.valueOf(robot.getHeading()));
         json.append("},");
+
+        if (grade != null) {
+            json.append("\"grade\":{");
+            json.append("\"score\":").append(grade.score).append(',');
+            json.append("\"base\":").append(grade.base).append(',');
+            json.append("\"revisit_penalty\":").append(grade.revisitPenalty).append(',');
+            json.append("\"trap_hits\":").append(grade.trapHits).append(',');
+            json.append("\"trap_penalty\":").append(grade.trapPenalty).append(',');
+            json.append("\"steps\":").append(grade.steps).append(',');
+            json.append("\"shortest\":").append(grade.shortest).append(',');
+            json.append("\"wasted_revisits\":").append(grade.wastedRevisits);
+            json.append("},");
+        }
+
+        json.append("\"traps\":[");
+        boolean firstTrap = true;
+        for (int y = 0; y < maze.getHeight(); y++) {
+            for (int x = 0; x < maze.getWidth(); x++) {
+                if (!maze.isTrap(x, y)) {
+                    continue;
+                }
+                if (!firstTrap) {
+                    json.append(',');
+                }
+                firstTrap = false;
+                json.append('[').append(x).append(',').append(y).append(']');
+            }
+        }
+        json.append("],");
 
         json.append("\"grid\":[");
         for (int y = 0; y < maze.getHeight(); y++) {
@@ -99,6 +144,8 @@ public final class LiveMazeSnapshot {
                     json.append('E');
                 } else if (x == maze.getStartX() && y == maze.getStartY()) {
                     json.append('S');
+                } else if (maze.isTrap(x, y)) {
+                    json.append('T');
                 } else {
                     json.append('.');
                 }

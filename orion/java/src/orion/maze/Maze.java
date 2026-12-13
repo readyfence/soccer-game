@@ -17,6 +17,8 @@ public class Maze {
     public static final char OPEN = '.';
     public static final char START = 'S';
     public static final char EXIT = 'E';
+    /** Walkable hazard: -10 school points each time ORION steps on it. */
+    public static final char TRAP = 'T';
 
     private final char[][] cells;
     private final int width;
@@ -103,8 +105,20 @@ public class Maze {
         });
     }
 
-    /** True if there is any walkable path from START to EXIT (BFS). */
+    /** True if there is any walkable path from START to EXIT (BFS). Pits are walkable. */
     public boolean hasPathStartToExit() {
+        return hasPath(false);
+    }
+
+    /**
+     * True if ORION can reach EXIT without stepping on any pit.
+     * Mazes must always keep at least one pit-free route.
+     */
+    public boolean hasPitFreePathStartToExit() {
+        return hasPath(true);
+    }
+
+    private boolean hasPath(boolean avoidPits) {
         boolean[][] seen = new boolean[height][width];
         java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
         q.add(new int[] {startX, startY});
@@ -119,6 +133,9 @@ public class Maze {
                 int nx = cur[0] + d[0];
                 int ny = cur[1] + d[1];
                 if (!isWalkable(nx, ny) || seen[ny][nx]) {
+                    continue;
+                }
+                if (avoidPits && isTrap(nx, ny)) {
                     continue;
                 }
                 seen[ny][nx] = true;
@@ -171,7 +188,7 @@ public class Maze {
         return x >= 0 && y >= 0 && x < width && y < height;
     }
 
-    /** True if the robot can stand on this cell. */
+    /** True if the robot can stand on this cell (open, start, exit, or trap). */
     public boolean isWalkable(int x, int y) {
         if (!inBounds(x, y)) {
             return false;
@@ -184,11 +201,76 @@ public class Maze {
         return x == exitX && y == exitY;
     }
 
+    public boolean isTrap(int x, int y) {
+        return inBounds(x, y) && cells[y][x] == TRAP;
+    }
+
     public boolean isWall(int x, int y) {
         if (!inBounds(x, y)) {
             return true;
         }
         return cells[y][x] == WALL;
+    }
+
+    /**
+     * Shortest pit-free path length from START to EXIT (cell hops).
+     * Optimal clears never step in pits, so grading uses this length.
+     */
+    public int shortestPathLength() {
+        boolean[][] seen = new boolean[height][width];
+        java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+        q.add(new int[] {startX, startY, 0});
+        seen[startY][startX] = true;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!q.isEmpty()) {
+            int[] cur = q.removeFirst();
+            if (cur[0] == exitX && cur[1] == exitY) {
+                return cur[2];
+            }
+            for (int[] d : dirs) {
+                int nx = cur[0] + d[0];
+                int ny = cur[1] + d[1];
+                if (!isWalkable(nx, ny) || seen[ny][nx] || isTrap(nx, ny)) {
+                    continue;
+                }
+                seen[ny][nx] = true;
+                q.add(new int[] {nx, ny, cur[2] + 1});
+            }
+        }
+        // Fallback: allow pits only if a hand-drawn maze has no pit-free route (should not happen).
+        boolean[][] seen2 = new boolean[height][width];
+        java.util.ArrayDeque<int[]> q2 = new java.util.ArrayDeque<>();
+        q2.add(new int[] {startX, startY, 0});
+        seen2[startY][startX] = true;
+        while (!q2.isEmpty()) {
+            int[] cur = q2.removeFirst();
+            if (cur[0] == exitX && cur[1] == exitY) {
+                return cur[2];
+            }
+            for (int[] d : dirs) {
+                int nx = cur[0] + d[0];
+                int ny = cur[1] + d[1];
+                if (!isWalkable(nx, ny) || seen2[ny][nx]) {
+                    continue;
+                }
+                seen2[ny][nx] = true;
+                q2.add(new int[] {nx, ny, cur[2] + 1});
+            }
+        }
+        return Math.max(1, Math.abs(exitX - startX) + Math.abs(exitY - startY));
+    }
+
+    /** Count trap cells in the maze. */
+    public int trapCount() {
+        int n = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (cells[y][x] == TRAP) {
+                    n += 1;
+                }
+            }
+        }
+        return n;
     }
 
     /** Print the maze to the terminal (useful before the GUI exists). */

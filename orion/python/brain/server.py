@@ -1,5 +1,5 @@
 """
-ORION decision server — Q-learning brain with an intelligent reward system.
+ORION decision server — Q-learning brain with memory, traps, and honest grading.
 
 Protocol: one JSON object per line (see BrainClient on the Java side).
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .decisions import decide, make_state
+from .grading import SchoolGrade, grade_clear
 from .memory import Memory
 from .q_learning import QLearningAgent
 from .rewards import RewardTracker, manhattan, score_transition
@@ -45,6 +46,8 @@ class BrainSession:
         self.current_level = "default"
         self.episode_finished = True
         self.fail_streak = 0
+        self.shortest_hint: int | None = None
+        self.last_grade: SchoolGrade | None = None
 
         if self.persist and self.agent.load(self.q_path):
             print(
@@ -67,11 +70,22 @@ class BrainSession:
     def _finalize_episode_if_needed(self, reached_exit: bool) -> None:
         if self.episode_finished or self.memory.episode <= 0:
             return
+        grade = None
+        if reached_exit:
+            shortest = self.shortest_hint or max(1, self.steps)
+            grade = grade_clear(
+                steps=self.steps,
+                shortest=shortest,
+                wasted_revisits=self.memory.wasted_revisits,
+                trap_hits=self.memory.trap_hits,
+            )
+            self.last_grade = grade
         result = {
             "episode": self.memory.episode,
             "steps": self.steps,
             "reward": self.total_reward,
             "reached_exit": reached_exit,
+            "grade": grade.as_dict() if grade else None,
         }
         self.episode_results.append(result)
         if reached_exit:
@@ -84,21 +98,28 @@ class BrainSession:
         self._print_learning_curve()
 
     def _reset(self, message: dict[str, Any]) -> dict[str, Any]:
-        # If previous episode timed out without EXIT, record it as a failure.
         if not self.episode_finished and self.memory.episode > 0:
             self._finalize_episode_if_needed(reached_exit=False)
 
         episode = int(message.get("episode", 1))
         level = str(message.get("level", "default"))
+        layout_changed = level != self.current_level
+        if message.get("seed") is not None:
+            # New seed always means a new layout — forget traps from the old map.
+            layout_changed = True
+
         if self.memory.episode > 0:
             self.agent.decay_epsilon()
             if self.persist:
                 self.agent.save(self.q_path)
-        if level != self.current_level and self.current_level != "default":
+        if layout_changed and self.current_level != "default":
             self.agent.epsilon = max(self.agent.epsilon, min(0.40, self.agent.epsilon + 0.18))
             self.fail_streak = 0
-            print(f"[brain] Level changed {self.current_level} → {level}; epsilon bumped to {self.agent.epsilon:.3f}")
-        # Recovery: after a dry spell of fails, explore more so ORION does not stall.
+            self.memory.clear_traps()
+            print(
+                f"[brain] Level/layout changed {self.current_level} → {level}; "
+                f"epsilon bumped to {self.agent.epsilon:.3f}; trap memory cleared"
+            )
         elif self.fail_streak > 0 and self.fail_streak % 5 == 0:
             before = self.agent.epsilon
             self.agent.epsilon = max(self.agent.epsilon, min(0.40, self.agent.epsilon + 0.15))
@@ -117,6 +138,9 @@ class BrainSession:
         self.last_y = None
         self.steps = 0
         self.episode_finished = False
+        self.last_grade = None
+        shortest = message.get("shortest")
+        self.shortest_hint = int(shortest) if shortest is not None else None
         print(
             f"[brain] RL episode {episode} | level={level} | epsilon={self.agent.epsilon:.3f} "
             f"| Q-states={self.agent.state_count()} | completions={self.successful_completions} "
@@ -137,13 +161,23 @@ class BrainSession:
         y = int(message.get("y", 0))
         at_exit = bool(message.get("at_exit", False))
         bumped = bool(message.get("bumped", False))
+        on_trap = bool(message.get("on_trap", False)) or bool(message.get("trap_hit", False))
         front = int(message.get("front", 0))
         exit_x = message.get("exit_x")
         exit_y = message.get("exit_y")
         exit_x_i = int(exit_x) if exit_x is not None else None
         exit_y_i = int(exit_y) if exit_y is not None else None
+        if message.get("shortest") is not None:
+            self.shortest_hint = int(message["shortest"])
 
-        is_new = self.memory.mark_visited(x, y)
+        # Was this step a legitimate backtrack onto the previous stack cell?
+        prev = self.memory.previous_cell()
+        is_backtrack = prev is not None and (x, y) == prev and self.last_action == "FORWARD"
+        is_new = self.memory.mark_visited(x, y, is_backtrack=is_backtrack)
+
+        if on_trap:
+            self.memory.note_trap(x, y)
+
         if self.tracker.best_distance is None and exit_x_i is not None and exit_y_i is not None:
             self.tracker.best_distance = manhattan(x, y, exit_x_i, exit_y_i)
 
@@ -164,6 +198,7 @@ class BrainSession:
                 exit_y=exit_y_i,
                 tracker=self.tracker,
                 front_open=front > 0,
+                on_trap=on_trap,
             )
             reward = breakdown.total
             self.total_reward += reward
@@ -174,22 +209,26 @@ class BrainSession:
         if done:
             command = "STOP"
             self._finalize_episode_if_needed(reached_exit=True)
+            grade = self.last_grade
             print(
                 f"[brain] EXIT in {self.steps} steps | reward={self.total_reward:.1f} "
-                f"| visited={self.memory.visited_count()} | completions={self.successful_completions} "
-                f"| lifetime_reward={self.lifetime_reward:.1f}"
+                f"| visited={self.memory.visited_count()} | traps={self.memory.trap_hits} "
+                f"| wasted_revisits={self.memory.wasted_revisits} "
+                f"| completions={self.successful_completions}"
             )
+            if grade is not None:
+                print(f"[brain] GRADE {grade.log_line()}")
             self.last_state = None
             self.last_action = None
             if self.persist:
                 self.agent.save(self.q_path)
         else:
-            # After a long fail streak, allow revisits so ORION can escape traps.
+            # Always respect memory for revisits / traps — never disable it.
             command = decide(
                 self.agent,
                 message,
-                visited=self.memory.visited,
-                avoid_revisits=self.fail_streak < 8,
+                memory=self.memory,
+                avoid_revisits=True,
             )
             self.last_state = state
             self.last_action = command
@@ -211,9 +250,16 @@ class BrainSession:
             "learning": "q_learning",
             "progress_awards": self.tracker.progress_awards,
             "new_cells": self.tracker.new_cells_awarded,
+            "wasted_revisits": self.memory.wasted_revisits,
+            "trap_hits": self.memory.trap_hits,
+            "known_traps": len(self.memory.known_traps),
+            "dead_ends": len(self.memory.dead_ends),
         }
         if breakdown is not None:
             reply["breakdown"] = breakdown.as_dict()
+        if self.last_grade is not None and done:
+            reply["grade"] = self.last_grade.as_dict()
+            reply["school_score"] = self.last_grade.score
         return reply
 
     def _shutdown(self) -> dict[str, Any]:
@@ -236,7 +282,11 @@ class BrainSession:
         label = "Learning curve" if final else "Progress so far"
         parts = []
         for r in self.episode_results[-12:]:
-            tag = f"EXIT:{r['steps']}" if r["reached_exit"] else "fail"
+            if r["reached_exit"]:
+                g = r.get("grade") or {}
+                tag = f"EXIT:{r['steps']}/s{g.get('score', '?')}"
+            else:
+                tag = "fail"
             parts.append(f"ep{r['episode']}={tag}/r{r['reward']:.0f}")
         print(
             f"[brain] {label}: "
@@ -247,7 +297,7 @@ class BrainSession:
 
 def handle_client(conn: socket.socket, addr: tuple[str, int], q_path: Path, persist: bool) -> None:
     print(f"[brain] Connected: {addr}")
-    print("[brain] Algorithm: tabular Q-learning + anti-exploit reward system")
+    print("[brain] Algorithm: tabular Q-learning + memory/dead-ends/traps + honest grading")
     session = BrainSession(q_path=q_path, persist=persist)
     with conn:
         conn_file = conn.makefile("rwb")
@@ -284,7 +334,8 @@ def serve(
     persist: bool = True,
 ) -> None:
     print(f"[brain] ORION RL server listening on {host}:{port}")
-    print("[brain] Rewards: exit+100 new+3 progress+5 wall-10 repeat-2 idle-3")
+    print("[brain] Rewards: exit+100 new+3 progress+5 wall-10 trap-10 repeat-2 idle-3")
+    print("[brain] Memory: avoid revisits except dead-end backtrack; remember traps")
     print("[brain] Waiting for Java BrainClient...")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

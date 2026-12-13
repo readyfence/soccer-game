@@ -91,6 +91,30 @@ public class BrainClient implements AutoCloseable {
             int exitY,
             int maxSteps
     ) throws IOException {
+        return sendObservation(
+                x, y, heading, front, left, right, atExit, bumped, step,
+                levelName, levelIndex, exitX, exitY, maxSteps, false, 0
+        );
+    }
+
+    public BrainReply sendObservation(
+            int x,
+            int y,
+            char heading,
+            int front,
+            int left,
+            int right,
+            boolean atExit,
+            boolean bumped,
+            int step,
+            String levelName,
+            int levelIndex,
+            int exitX,
+            int exitY,
+            int maxSteps,
+            boolean onTrap,
+            int shortest
+    ) throws IOException {
         String json = "{"
                 + "\"type\":\"observation\","
                 + "\"x\":" + x + ","
@@ -101,26 +125,40 @@ public class BrainClient implements AutoCloseable {
                 + "\"right\":" + right + ","
                 + "\"at_exit\":" + atExit + ","
                 + "\"bumped\":" + bumped + ","
+                + "\"on_trap\":" + onTrap + ","
                 + "\"step\":" + step + ","
                 + "\"level\":\"" + escape(levelName) + "\","
                 + "\"level_index\":" + levelIndex + ","
                 + "\"exit_x\":" + exitX + ","
                 + "\"exit_y\":" + exitY + ","
-                + "\"max_steps\":" + maxSteps
+                + "\"max_steps\":" + maxSteps + ","
+                + "\"shortest\":" + shortest
                 + "}";
         return request(json);
     }
 
     public BrainReply sendReset(int episode) throws IOException {
-        return sendReset(episode, "default", 0);
+        return sendReset(episode, "default", 0, 0L, 0);
     }
 
     public BrainReply sendReset(int episode, String levelName, int levelIndex) throws IOException {
+        return sendReset(episode, levelName, levelIndex, 0L, 0);
+    }
+
+    public BrainReply sendReset(
+            int episode,
+            String levelName,
+            int levelIndex,
+            long seed,
+            int shortest
+    ) throws IOException {
         String json = "{"
                 + "\"type\":\"reset\","
                 + "\"episode\":" + episode + ","
                 + "\"level\":\"" + escape(levelName) + "\","
-                + "\"level_index\":" + levelIndex
+                + "\"level_index\":" + levelIndex + ","
+                + "\"seed\":" + seed + ","
+                + "\"shortest\":" + shortest
                 + "}";
         return request(json);
     }
@@ -197,6 +235,12 @@ public class BrainClient implements AutoCloseable {
         public final String learning;
         public final double lifetimeReward;
         public final int completions;
+        public final int schoolScore;
+        public final int gradeBase;
+        public final int gradeRevisit;
+        public final int gradeTraps;
+        public final int wastedRevisits;
+        public final int trapHits;
 
         public BrainReply(
                 String type,
@@ -210,7 +254,13 @@ public class BrainClient implements AutoCloseable {
                 int updates,
                 String learning,
                 double lifetimeReward,
-                int completions
+                int completions,
+                int schoolScore,
+                int gradeBase,
+                int gradeRevisit,
+                int gradeTraps,
+                int wastedRevisits,
+                int trapHits
         ) {
             this.type = type;
             this.command = command;
@@ -224,6 +274,12 @@ public class BrainClient implements AutoCloseable {
             this.learning = learning;
             this.lifetimeReward = lifetimeReward;
             this.completions = completions;
+            this.schoolScore = schoolScore;
+            this.gradeBase = gradeBase;
+            this.gradeRevisit = gradeRevisit;
+            this.gradeTraps = gradeTraps;
+            this.wastedRevisits = wastedRevisits;
+            this.trapHits = trapHits;
         }
 
         public static BrainReply parse(String json) {
@@ -239,10 +295,45 @@ public class BrainClient implements AutoCloseable {
             String learning = extractString(json, "learning", "q_learning");
             double lifetimeReward = extractDouble(json, "lifetime_reward", 0.0);
             int completions = (int) extractDouble(json, "completions", 0.0);
+            int schoolScore = (int) extractDouble(json, "school_score", -1.0);
+            // Nested grade object: "grade":{"base":..,"revisit_penalty":..,"trap_hits":..}
+            int gradeBase = (int) extractNestedDouble(json, "grade", "base", -1.0);
+            int gradeRevisit = (int) extractNestedDouble(json, "grade", "revisit_penalty", 0.0);
+            int gradeTraps = (int) extractNestedDouble(json, "grade", "trap_hits", 0.0);
+            int wastedRevisits = (int) extractDouble(json, "wasted_revisits", 0.0);
+            int trapHits = (int) extractDouble(json, "trap_hits", 0.0);
             return new BrainReply(
                     type, command, reward, totalReward, done, message,
-                    epsilon, qStates, updates, learning, lifetimeReward, completions
+                    epsilon, qStates, updates, learning, lifetimeReward, completions,
+                    schoolScore, gradeBase, gradeRevisit, gradeTraps, wastedRevisits, trapHits
             );
+        }
+
+        private static double extractNestedDouble(String json, String objectKey, String field, double fallback) {
+            String needle = "\"" + objectKey + "\"";
+            int keyIndex = json.indexOf(needle);
+            if (keyIndex < 0) {
+                return fallback;
+            }
+            int brace = json.indexOf('{', keyIndex + needle.length());
+            if (brace < 0) {
+                return fallback;
+            }
+            int depth = 0;
+            int end = brace;
+            for (int i = brace; i < json.length(); i++) {
+                char c = json.charAt(i);
+                if (c == '{') {
+                    depth++;
+                } else if (c == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        end = i + 1;
+                        break;
+                    }
+                }
+            }
+            return extractDouble(json.substring(brace, end), field, fallback);
         }
 
         private static String extractString(String json, String key, String fallback) {

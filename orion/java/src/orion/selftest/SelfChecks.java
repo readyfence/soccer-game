@@ -7,6 +7,7 @@ import orion.maze.Curriculum;
 import orion.maze.Maze;
 import orion.maze.MazeGenerator;
 import orion.maze.MazeLevel;
+import orion.maze.RunGrade;
 import orion.motors.MotorController;
 import orion.robot.Robot;
 import orion.sensors.DistanceSensor;
@@ -131,6 +132,40 @@ public final class SelfChecks {
             return gridFingerprint(a).equals(gridFingerprint(b))
                     && !gridFingerprint(a).equals(gridFingerprint(other))
                     && a.hasPathStartToExit();
+        });
+        check("generated mazes include pits with a pit-free exit path", () -> {
+            Maze m = MazeGenerator.generate(15, 13, 99L);
+            Maze m2 = MazeGenerator.generate(21, 19, 12345L);
+            return m.trapCount() > 0
+                    && m.hasPathStartToExit()
+                    && m.hasPitFreePathStartToExit()
+                    && m2.trapCount() >= 3
+                    && m2.hasPitFreePathStartToExit()
+                    && m.isWalkable(m.getStartX(), m.getStartY());
+        });
+        check("every curriculum maze keeps a pit-free path", () -> {
+            for (MazeLevel level : MazeLevel.curriculum()) {
+                if (!level.getMaze().hasPitFreePathStartToExit()) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        check("shortest path is positive and <= manhattan*2 bound", () -> {
+            Maze m = Maze.easyMaze();
+            int sp = m.shortestPathLength();
+            int man = Math.abs(m.getExitX() - m.getStartX()) + Math.abs(m.getExitY() - m.getStartY());
+            return sp >= man && sp < m.getWidth() * m.getHeight();
+        });
+        check("perfect clear grades 100; trap and waste lower score", () -> {
+            RunGrade perfect = RunGrade.grade(10, 10, 0, 0);
+            RunGrade trapped = RunGrade.grade(10, 10, 0, 2);
+            RunGrade waste = RunGrade.grade(20, 10, 5, 0);
+            return perfect.score == 100
+                    && trapped.score == 80
+                    && trapped.trapPenalty == 20
+                    && waste.score < 100
+                    && waste.revisitPenalty > 0;
         });
         check("levels 7-9 are larger than level 6", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();

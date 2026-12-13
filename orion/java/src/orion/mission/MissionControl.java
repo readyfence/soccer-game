@@ -1,10 +1,14 @@
 package orion.mission;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
 import orion.hardware.DistanceSensorDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
+import orion.maze.RunGrade;
 import orion.navigation.BrainClient;
 
 /**
@@ -78,13 +82,15 @@ public class MissionControl {
         for (int episode = 1; running && (forever || episode <= episodeCount); episode++) {
             EpisodeResult result = runOneEpisode(episode);
             if (result.reachedExit) {
+                RunGrade grade = result.grade;
                 String clearMsg = "ORION GOT THROUGH OK — episode " + episode
                         + " | level " + world.getLevel().getName()
                         + " | seed " + world.getLevel().getSeed()
-                        + " | " + result.steps + " steps";
+                        + " | " + result.steps + " steps"
+                        + (grade != null ? " | " + grade.logLine() : "");
                 System.out.println("*** " + clearMsg + " ***");
                 dashboard.appendLog(clearMsg);
-                dashboard.setStatus("GOT THROUGH OK");
+                dashboard.setStatus(grade != null ? ("GOT THROUGH · " + grade.score + "/100") : "GOT THROUGH OK");
             } else if (useCurriculum) {
                 System.out.println(
                         "[mission] Episode " + episode + ": did NOT reach exit — "
@@ -146,8 +152,19 @@ public class MissionControl {
         String levelName = world.getLevel().getName();
         long levelSeed = world.getLevel().getSeed();
         int levelIndex = world.getLevel().getIndex();
+        int shortest = world.getMaze().shortestPathLength();
 
-        BrainClient.BrainReply resetReply = brain.sendReset(episode, levelName, levelIndex);
+        Map<Long, Integer> visitCounts = new HashMap<>();
+        int wastedRevisits = 0;
+        int trapHits = 0;
+        int prevX = -1;
+        int prevY = -1;
+        // Mark start cell as visited once.
+        visitCounts.put(cellKey(world.getRobot().getX(), world.getRobot().getY()), 1);
+
+        BrainClient.BrainReply resetReply = brain.sendReset(
+                episode, levelName, levelIndex, levelSeed, shortest
+        );
         dashboard.beginEpisode(episode, resetReply.message);
         dashboard.refresh(
                 world.getMaze(), world.getRobot(), world.getMap(), 0, 0.0,
@@ -158,13 +175,13 @@ public class MissionControl {
         terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
         liveSnapshot.write(
                 world.getMaze(), world.getRobot(), world.getMap(),
-                levelName, levelSeed, episode, 0, "START"
+                levelName, levelSeed, episode, 0, "START", null
         );
 
         boolean bumped = false;
         boolean reachedExit = false;
         int finishedSteps = 0;
-
+        RunGrade grade = null;
         for (int step = 1; step <= maxSteps && running; step++) {
             while (pauseRequested && running) {
                 sleepQuietly(50);
@@ -174,29 +191,26 @@ public class MissionControl {
             }
 
             DistanceSensorDriver.SensorReading reading = world.getSensors().readAll();
-            boolean atExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
+            int rx = world.getRobot().getX();
+            int ry = world.getRobot().getY();
+            boolean atExit = world.getMaze().isExit(rx, ry);
+            boolean onTrap = world.getMaze().isTrap(rx, ry);
 
             BrainClient.BrainReply reply = brain.sendObservation(
-                    world.getRobot().getX(),
-                    world.getRobot().getY(),
-                    world.getRobot().getHeading(),
-                    reading.front(),
-                    reading.left(),
-                    reading.right(),
-                    atExit,
-                    bumped,
-                    step,
-                    levelName,
-                    levelIndex,
-                    world.getMaze().getExitX(),
-                    world.getMaze().getExitY(),
-                    maxSteps
+                    rx, ry, world.getRobot().getHeading(),
+                    reading.front(), reading.left(), reading.right(),
+                    atExit, bumped, step,
+                    levelName, levelIndex,
+                    world.getMaze().getExitX(), world.getMaze().getExitY(),
+                    maxSteps, onTrap, shortest
             );
-
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
-                reachedExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
+                reachedExit = world.getMaze().isExit(rx, ry);
                 finishedSteps = step;
+                if (reachedExit) {
+                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits);
+                }
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
                         reply.epsilon, reply.qStates, reply.updates, reply.lifetimeReward, reply.completions
@@ -206,14 +220,39 @@ public class MissionControl {
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
                 liveSnapshot.write(
                         world.getMaze(), world.getRobot(), world.getMap(),
-                        levelName, levelSeed, episode, step, command
+                        levelName, levelSeed, episode, step, command, grade
                 );
                 terminalDot.showDone(reachedExit, step);
                 break;
             }
 
+            prevX = rx;
+            prevY = ry;
             world.getMotors().apply(command);
             bumped = world.getMotors().wasLastMoveBlocked();
+
+            int nx = world.getRobot().getX();
+            int ny = world.getRobot().getY();
+            if (!bumped && (nx != prevX || ny != prevY)) {
+                long key = cellKey(nx, ny);
+                int count = visitCounts.getOrDefault(key, 0) + 1;
+                visitCounts.put(key, count);
+                if (count > 1) {
+                    // Tentative local count; brain's dead-end-aware wasted_revisits overrides below.
+                    wastedRevisits += 1;
+                }
+                if (world.getMaze().isTrap(nx, ny)) {
+                    trapHits += 1;
+                }
+            }
+
+            // Prefer brain-reported counters when present (more accurate dead-end aware).
+            if (reply.wastedRevisits > 0) {
+                wastedRevisits = reply.wastedRevisits;
+            }
+            if (reply.trapHits > 0) {
+                trapHits = reply.trapHits;
+            }
 
             world.getMap().markRobotCell(world.getRobot(), world.getMaze());
             world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
@@ -226,11 +265,14 @@ public class MissionControl {
             terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
             liveSnapshot.write(
                     world.getMaze(), world.getRobot(), world.getMap(),
-                    levelName, levelSeed, episode, step, command
+                    levelName, levelSeed, episode, step, command, null
             );
 
             if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
                 DistanceSensorDriver.SensorReading finalReading = world.getSensors().readAll();
+                boolean exitTrap = world.getMaze().isTrap(
+                        world.getRobot().getX(), world.getRobot().getY()
+                );
                 BrainClient.BrainReply finalReply = brain.sendObservation(
                         world.getRobot().getX(),
                         world.getRobot().getY(),
@@ -245,10 +287,31 @@ public class MissionControl {
                         levelIndex,
                         world.getMaze().getExitX(),
                         world.getMaze().getExitY(),
-                        maxSteps
+                        maxSteps,
+                        exitTrap,
+                        shortest
                 );
+                if (finalReply.wastedRevisits > 0) {
+                    wastedRevisits = finalReply.wastedRevisits;
+                }
+                if (finalReply.trapHits > 0) {
+                    trapHits = finalReply.trapHits;
+                }
                 reachedExit = true;
                 finishedSteps = step;
+                if (finalReply.schoolScore >= 0 && finalReply.gradeBase >= 0) {
+                    grade = new RunGrade(
+                            finalReply.gradeBase,
+                            finalReply.gradeRevisit,
+                            finalReply.gradeTraps,
+                            finalReply.schoolScore,
+                            finishedSteps,
+                            shortest,
+                            wastedRevisits
+                    );
+                } else {
+                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits);
+                }
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
                         finalReply.epsilon, finalReply.qStates, finalReply.updates,
@@ -262,7 +325,7 @@ public class MissionControl {
                 terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
                 liveSnapshot.write(
                         world.getMaze(), world.getRobot(), world.getMap(),
-                        levelName, levelSeed, episode, step, "EXIT"
+                        levelName, levelSeed, episode, step, "EXIT", grade
                 );
                 terminalDot.showDone(true, step);
                 break;
@@ -280,7 +343,11 @@ public class MissionControl {
             sleepQuietly(stepDelayMs);
         }
 
-        return new EpisodeResult(reachedExit, finishedSteps);
+        return new EpisodeResult(reachedExit, finishedSteps, grade);
+    }
+
+    private static long cellKey(int x, int y) {
+        return (((long) x) << 32) ^ (y & 0xffffffffL);
     }
 
     private static void sleepQuietly(int ms) {
@@ -291,6 +358,9 @@ public class MissionControl {
         }
     }
 
-    private record EpisodeResult(boolean reachedExit, int steps) {
+    private record EpisodeResult(boolean reachedExit, int steps, RunGrade grade) {
+        EpisodeResult(boolean reachedExit, int steps) {
+            this(reachedExit, steps, null);
+        }
     }
 }

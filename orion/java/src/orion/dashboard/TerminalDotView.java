@@ -36,7 +36,7 @@ public class TerminalDotView {
         }
         System.out.println("ORION paper maze — episode " + episode + "  step " + step + "  action " + command);
         System.out.println("Legend: # wall   . path   S = START   E = EXIT   o = robot");
-        System.out.println("Find START (S) and EXIT (E) — harder levels add dead ends and wrong turns.");
+        System.out.println("Find START (S) and EXIT (E) — T = pit (-10). Harder levels add dead ends.");
         System.out.println();
         for (int y = 0; y < maze.getHeight(); y++) {
             StringBuilder line = new StringBuilder();
