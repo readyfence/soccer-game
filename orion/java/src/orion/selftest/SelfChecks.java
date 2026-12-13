@@ -79,11 +79,25 @@ public final class SelfChecks {
             }
             return true;
         });
-        check("level1 is smaller than level5", () -> {
+        check("every curriculum maze has a path from START to EXIT", () -> {
+            for (MazeLevel level : MazeLevel.curriculum()) {
+                if (!level.getMaze().hasPathStartToExit()) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        check("level1 is smaller than hardest level", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();
             Maze a = levels[0].getMaze();
             Maze b = levels[levels.length - 1].getMaze();
             return a.getWidth() * a.getHeight() < b.getWidth() * b.getHeight();
+        });
+        check("harder levels introduce more wall cells than level1", () -> {
+            MazeLevel[] levels = MazeLevel.curriculum();
+            int walls1 = countWalls(levels[0].getMaze());
+            int wallsHard = countWalls(levels[levels.length - 1].getMaze());
+            return wallsHard > walls1;
         });
 
         System.out.println();
@@ -91,6 +105,18 @@ public final class SelfChecks {
         if (failed > 0) {
             System.exit(1);
         }
+    }
+
+    private static int countWalls(Maze maze) {
+        int walls = 0;
+        for (int y = 0; y < maze.getHeight(); y++) {
+            for (int x = 0; x < maze.getWidth(); x++) {
+                if (maze.isWall(x, y)) {
+                    walls += 1;
+                }
+            }
+        }
+        return walls;
     }
 
     private interface Cond {

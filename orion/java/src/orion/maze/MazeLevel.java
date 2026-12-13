@@ -4,6 +4,7 @@ package orion.maze;
  * One stage in the curriculum: a named maze plus how we decide it is "mastered".
  *
  * After ORION exits quickly enough, several times in a row, we move to a harder level.
+ * Each level adds more dead ends and wrong-turn branches than the last.
  */
 public class MazeLevel {
     private final int index;
@@ -42,7 +43,16 @@ public class MazeLevel {
         return masteryStreakNeeded;
     }
 
-    /** Built-in ladder: each level is a little harder than the last. */
+    /**
+     * Built-in ladder: clear START → EXIT every time, then traps get nastier.
+     *
+     * Level 1 — open room, almost no wrong turns
+     * Level 2 — one dead-end spur
+     * Level 3 — bends + a few dead ends
+     * Level 4 — branching corridors with wrong turns
+     * Level 5 — dense traps / long false corridors
+     * Level 6 — large maze with many dead ends
+     */
     public static MazeLevel[] curriculum() {
         return new MazeLevel[] {
             // Level 1: tiny open maze — must clear this before anything harder.
@@ -53,36 +63,78 @@ public class MazeLevel {
                 "#####"
             }), 8, 3),
 
-            new MazeLevel(2, "level2-easy", Maze.easyMaze(), 14, 3),
+            // Level 2: short path, one dead-end spur that looks tempting.
+            new MazeLevel(2, "level2-spur", new Maze(new String[] {
+                "#######",
+                "#S....#",
+                "#.###.#",
+                "#...#.#",
+                "###.#E#",
+                "#######"
+            }), 16, 3),
 
-            new MazeLevel(3, "level3-bend", new Maze(new String[] {
-                "########",
-                "#S.....#",
-                "#.####.#",
-                "#......#",
-                "####.#E#",
-                "########"
-            }), 22, 3),
+            // Level 3: bends + two dead ends (wrong turns).
+            new MazeLevel(3, "level3-bends", new Maze(new String[] {
+                "#########",
+                "#S......#",
+                "#.#####.#",
+                "#.....#.#",
+                "###.#...#",
+                "#...###.#",
+                "#.#....E#",
+                "#########"
+            }), 28, 3),
 
-            new MazeLevel(4, "level4-practice", Maze.smallPracticeMaze(), 40, 3),
-
-            new MazeLevel(5, "level5-challenge", new Maze(new String[] {
+            // Level 4: branching corridors — several wrong-turn pockets.
+            new MazeLevel(4, "level4-branches", new Maze(new String[] {
                 "###########",
-                "#S#...#...#",
-                "#.#.#.#.#.#",
+                "#S..#.....#",
+                "###.#.###.#",
                 "#...#...#.#",
-                "###.#####.#",
-                "#.........#",
-                "#.#######.#",
-                "#.......#E#",
+                "#.#####.#.#",
+                "#.....#...#",
+                "###.#.###.#",
+                "#...#....E#",
                 "###########"
-            }), 70, 3)
+            }), 45, 3),
+
+            // Level 5: denser traps — long false corridors and tight turns.
+            new MazeLevel(5, "level5-traps", new Maze(new String[] {
+                "#############",
+                "#S#.......#.#",
+                "#.#.#####.#.#",
+                "#...#...#...#",
+                "###.#.#.###.#",
+                "#...#.#.....#",
+                "#.###.#####.#",
+                "#.....#...#.#",
+                "#####.#.#.#.#",
+                "#.......#..E#",
+                "#############"
+            }), 80, 3),
+
+            // Level 6: large maze with many dead ends and wrong turns.
+            new MazeLevel(6, "level6-labyrinth", new Maze(new String[] {
+                "###############",
+                "#S..#.........#",
+                "###.#.#######.#",
+                "#...#.#.....#.#",
+                "#.###.#.###.#.#",
+                "#.#...#...#...#",
+                "#.#.#####.#.###",
+                "#.#.....#.#...#",
+                "#.#####.#.###.#",
+                "#.....#.#.#...#",
+                "###.#.#.#.#.###",
+                "#...#...#....E#",
+                "###############"
+            }), 120, 3)
         };
     }
 
     public static MazeLevel byName(String name) {
         if (name == null || name.isBlank() || name.equalsIgnoreCase("easy") || name.equalsIgnoreCase("curriculum")) {
-            return curriculum()[1]; // level2-easy as a single-maze default
+            return curriculum()[1]; // level2 as a single-maze default
         }
         if (name.equalsIgnoreCase("hard") || name.equalsIgnoreCase("practice")) {
             return curriculum()[3];

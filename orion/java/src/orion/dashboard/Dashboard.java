@@ -281,12 +281,16 @@ public class Dashboard {
 
     /**
      * Paper-notebook maze: white path, black ink line walls (like a maze you draw by hand).
+     * START and EXIT are labeled clearly so you can always spot them.
      */
     private static class MazePanel extends JPanel {
         private static final Color PAPER = new Color(252, 248, 235);
         private static final Color INK = new Color(20, 20, 20);
-        private static final Color PENCIL = new Color(90, 90, 95);
         private static final Color VISITED = new Color(210, 210, 205);
+        private static final Color START_WASH = new Color(200, 220, 250);
+        private static final Color START_INK = new Color(25, 85, 180);
+        private static final Color EXIT_WASH = new Color(200, 240, 205);
+        private static final Color EXIT_INK = new Color(15, 120, 55);
 
         private Maze maze;
         private OccupancyMap.CellState[][] known;
@@ -303,7 +307,7 @@ public class Dashboard {
             setBackground(PAPER);
             setBorder(BorderFactory.createTitledBorder(
                     BorderFactory.createLineBorder(INK, 2),
-                    "Maze (paper style)"
+                    "Maze (paper style) — clear START & EXIT"
             ));
         }
 
@@ -338,10 +342,10 @@ public class Dashboard {
 
             int cols = maze.getWidth();
             int rows = maze.getHeight();
-            int pad = 20;
-            int size = Math.min((getWidth() - pad * 2) / cols, (getHeight() - pad * 2) / rows);
+            int pad = 28;
+            int size = Math.min((getWidth() - pad * 2) / cols, (getHeight() - pad * 2 - 22) / rows);
             int originX = (getWidth() - size * cols) / 2;
-            int originY = (getHeight() - size * rows) / 2;
+            int originY = (getHeight() - size * rows - 18) / 2;
 
             // Notebook paper fill behind the maze.
             g2.setColor(PAPER);
@@ -358,29 +362,16 @@ public class Dashboard {
                     }
                     int px = originX + x * size;
                     int py = originY + y * size;
-                    if (occupancy != null && occupancy.wasVisited(x, y)) {
+                    if (maze.isExit(x, y)) {
+                        g2.setColor(EXIT_WASH);
+                    } else if (x == maze.getStartX() && y == maze.getStartY()) {
+                        g2.setColor(START_WASH);
+                    } else if (occupancy != null && occupancy.wasVisited(x, y)) {
                         g2.setColor(VISITED);
                     } else {
                         g2.setColor(Color.WHITE);
                     }
                     g2.fillRect(px, py, size, size);
-
-                    if (maze.isExit(x, y)) {
-                        g2.setColor(new Color(230, 245, 230));
-                        g2.fillRect(px, py, size, size);
-                        g2.setColor(INK);
-                        g2.setFont(new Font(Font.SERIF, Font.BOLD, Math.max(12, size / 2)));
-                        g2.drawString("E", px + size / 3, py + (int) (size * 0.68));
-                    }
-                    if (x == maze.getStartX() && y == maze.getStartY()
-                            && (occupancy == null || !occupancy.wasVisited(x, y) || (robotX == x && robotY == y))) {
-                        // Small "S" like a paper maze start mark (skip if robot is covering it later).
-                        if (!(robotX == x && robotY == y)) {
-                            g2.setColor(PENCIL);
-                            g2.setFont(new Font(Font.SERIF, Font.PLAIN, Math.max(10, size / 3)));
-                            g2.drawString("S", px + size / 3, py + (int) (size * 0.65));
-                        }
-                    }
                 }
             }
 
@@ -394,19 +385,15 @@ public class Dashboard {
                     }
                     int px = originX + x * size;
                     int py = originY + y * size;
-                    // North edge
                     if (maze.isWall(x, y - 1)) {
                         g2.drawLine(px, py, px + size, py);
                     }
-                    // West edge
                     if (maze.isWall(x - 1, y)) {
                         g2.drawLine(px, py, px, py + size);
                     }
-                    // South edge
                     if (maze.isWall(x, y + 1)) {
                         g2.drawLine(px, py + size, px + size, py + size);
                     }
-                    // East edge
                     if (maze.isWall(x + 1, y)) {
                         g2.drawLine(px + size, py, px + size, py + size);
                     }
@@ -423,7 +410,8 @@ public class Dashboard {
                 g2.setColor(new Color(120, 120, 130, 100));
                 for (int y = 0; y < rows; y++) {
                     for (int x = 0; x < cols; x++) {
-                        if (maze.isWall(x, y)) {
+                        if (maze.isWall(x, y) || maze.isExit(x, y)
+                                || (x == maze.getStartX() && y == maze.getStartY())) {
                             continue;
                         }
                         if (y < mapH && x < mapW && known[y][x] == OccupancyMap.CellState.OPEN) {
@@ -436,7 +424,48 @@ public class Dashboard {
                 }
             }
 
-            // Robot: simple ink/pencil dot with a heading tick (like a mark on paper).
+            // 3) Clear START mark (always drawn — like labeling a paper maze).
+            {
+                int sx = maze.getStartX();
+                int sy = maze.getStartY();
+                int px = originX + sx * size;
+                int py = originY + sy * size;
+                int m = Math.max(3, size / 8);
+                g2.setColor(START_INK);
+                g2.setStroke(new java.awt.BasicStroke(Math.max(2.5f, size / 10f)));
+                g2.drawOval(px + m, py + m, size - m * 2, size - m * 2);
+                int fontSize = Math.max(11, size / 2);
+                g2.setFont(new Font(Font.SERIF, Font.BOLD, fontSize));
+                String mark = "S";
+                int tw = g2.getFontMetrics().stringWidth(mark);
+                g2.drawString(mark, px + (size - tw) / 2, py + (int) (size * 0.68));
+                // Outside label so it stays readable even with the robot on the cell.
+                g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(11, size / 3)));
+                g2.drawString("START", px, Math.max(14, py - 4));
+            }
+
+            // 4) Clear EXIT mark (double box + EXIT label — the finish).
+            {
+                int ex = maze.getExitX();
+                int ey = maze.getExitY();
+                int px = originX + ex * size;
+                int py = originY + ey * size;
+                int m = Math.max(3, size / 8);
+                g2.setColor(EXIT_INK);
+                g2.setStroke(new java.awt.BasicStroke(Math.max(2.8f, size / 9f)));
+                g2.drawRect(px + m, py + m, size - m * 2, size - m * 2);
+                g2.setStroke(new java.awt.BasicStroke(Math.max(1.4f, size / 16f)));
+                g2.drawRect(px + m + 3, py + m + 3, size - m * 2 - 6, size - m * 2 - 6);
+                int fontSize = Math.max(11, size / 2);
+                g2.setFont(new Font(Font.SERIF, Font.BOLD, fontSize));
+                String mark = "E";
+                int tw = g2.getFontMetrics().stringWidth(mark);
+                g2.drawString(mark, px + (size - tw) / 2, py + (int) (size * 0.68));
+                g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(11, size / 3)));
+                g2.drawString("EXIT", px, Math.min(getHeight() - 6, py + size + Math.max(12, size / 3)));
+            }
+
+            // Robot: red pencil dot with a heading tick (drawn last so it sits on top).
             int rx = originX + robotX * size;
             int ry = originY + robotY * size;
             int inset = Math.max(5, size / 4);
@@ -460,6 +489,14 @@ public class Dashboard {
             }
             g2.setStroke(new java.awt.BasicStroke(Math.max(2f, thinStroke + 0.5f)));
             g2.drawLine(cx, cy, nx, ny);
+
+            // Legend strip under the maze.
+            g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            int legendY = originY + size * rows + 16;
+            g2.setColor(START_INK);
+            g2.drawString("START = blue circle  S", originX, legendY);
+            g2.setColor(EXIT_INK);
+            g2.drawString("EXIT = green box  E", originX + 200, legendY);
 
             g2.dispose();
         }
