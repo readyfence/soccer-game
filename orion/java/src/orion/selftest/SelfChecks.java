@@ -5,6 +5,7 @@ import orion.hardware.HardwareFactory;
 import orion.hardware.MotorDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
+import orion.maze.MazeGenerator;
 import orion.maze.MazeLevel;
 import orion.motors.MotorController;
 import orion.robot.Robot;
@@ -93,6 +94,44 @@ public final class SelfChecks {
             return c.getLevelIndex() == MazeLevel.hardPracticeStartIndex()
                     && c.current().getIndex() >= 5;
         });
+        check("hard-tier restart regenerates a seeded maze", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            String before = gridFingerprint(c.current().getMaze());
+            c.resetToHardPractice();
+            MazeLevel hard = c.current();
+            return hard.isGenerated()
+                    && hard.getSeed() != 0L
+                    && hard.getMaze().hasPathStartToExit()
+                    && !gridFingerprint(hard.getMaze()).equals(before);
+        });
+        check("advancing into hard tier regenerates layout", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            // Climb to the level just before hard practice.
+            while (c.getLevelIndex() < MazeLevel.hardPracticeStartIndex() - 1) {
+                if (!c.recordEpisode(true, 5)) {
+                    return false;
+                }
+            }
+            String template = gridFingerprint(
+                    MazeLevel.curriculum()[MazeLevel.hardPracticeStartIndex()].getMaze()
+            );
+            if (!c.recordEpisode(true, 5)) {
+                return false;
+            }
+            MazeLevel hard = c.current();
+            return hard.getIndex() >= 5
+                    && hard.isGenerated()
+                    && hard.getMaze().hasPathStartToExit()
+                    && !gridFingerprint(hard.getMaze()).equals(template);
+        });
+        check("maze generator is deterministic per seed", () -> {
+            Maze a = MazeGenerator.generate(13, 11, 42L);
+            Maze b = MazeGenerator.generate(13, 11, 42L);
+            Maze other = MazeGenerator.generate(13, 11, 43L);
+            return gridFingerprint(a).equals(gridFingerprint(b))
+                    && !gridFingerprint(a).equals(gridFingerprint(other))
+                    && a.hasPathStartToExit();
+        });
         check("levels 7-9 are larger than level 6", () -> {
             MazeLevel[] levels = MazeLevel.curriculum();
             Maze l6 = null;
@@ -176,6 +215,17 @@ public final class SelfChecks {
             }
         }
         return walls;
+    }
+
+    private static String gridFingerprint(Maze maze) {
+        StringBuilder sb = new StringBuilder(maze.getWidth() * maze.getHeight());
+        for (int y = 0; y < maze.getHeight(); y++) {
+            for (int x = 0; x < maze.getWidth(); x++) {
+                sb.append(maze.getCell(x, y));
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
     }
 
     private interface Cond {

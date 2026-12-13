@@ -47,6 +47,19 @@ public final class LiveMazeSnapshot {
             int step,
             String command
     ) {
+        write(maze, robot, map, levelName, 0L, episode, step, command);
+    }
+
+    public void write(
+            Maze maze,
+            Robot robot,
+            OccupancyMap map,
+            String levelName,
+            long seed,
+            int episode,
+            int step,
+            String command
+    ) {
         beginEpisode(episode);
         trail.add(new int[] {robot.getX(), robot.getY()});
         // Cap trail length so the JSON stays small on long episodes.
@@ -58,6 +71,7 @@ public final class LiveMazeSnapshot {
         json.append('{');
         appendString(json, "level", levelName == null ? "?" : levelName);
         json.append(',');
+        json.append("\"seed\":").append(seed).append(',');
         json.append("\"episode\":").append(episode).append(',');
         json.append("\"step\":").append(step).append(',');
         appendString(json, "command", command == null ? "" : command);
