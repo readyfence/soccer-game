@@ -51,8 +51,12 @@ java -cp out orion.Main
 Optional flags for Java:
 
 ```bash
-java -cp out orion.Main --host 127.0.0.1 --port 8765 --episodes 20 --delay 80
+java -cp out orion.Main --maze easy --terminal --episodes 10 --delay 120
 ```
+
+- `--maze easy` — short beginner maze (default). Use `--maze hard` for the larger one.
+- `--terminal` — animate ORION as a moving `o` dot in the terminal.
+- `--headless` — skip the Swing window (also enables the terminal dot view).
 
 ## What you should see
 

@@ -1,6 +1,7 @@
 package orion.mission;
 
 import orion.dashboard.Dashboard;
+import orion.dashboard.TerminalDotView;
 import orion.mapping.OccupancyMap;
 import orion.maze.Maze;
 import orion.motors.MotorController;
@@ -25,6 +26,7 @@ public class MissionControl {
     private final OccupancyMap map;
     private final BrainClient brain;
     private final Dashboard dashboard;
+    private final TerminalDotView terminalDot;
     private final int maxSteps;
     private final int stepDelayMs;
 
@@ -39,6 +41,7 @@ public class MissionControl {
             OccupancyMap map,
             BrainClient brain,
             Dashboard dashboard,
+            TerminalDotView terminalDot,
             int maxSteps,
             int stepDelayMs
     ) {
@@ -49,6 +52,7 @@ public class MissionControl {
         this.map = map;
         this.brain = brain;
         this.dashboard = dashboard;
+        this.terminalDot = terminalDot != null ? terminalDot : new TerminalDotView(false);
         this.maxSteps = maxSteps;
         this.stepDelayMs = stepDelayMs;
     }
@@ -87,6 +91,7 @@ public class MissionControl {
         BrainClient.BrainReply resetReply = brain.sendReset(episode);
         dashboard.beginEpisode(episode, resetReply.message);
         dashboard.refresh(maze, robot, map, 0, 0.0, "Episode " + episode + " started");
+        terminalDot.showFrame(maze, robot, episode, 0, "START");
 
         boolean bumped = false;
         for (int step = 1; step <= maxSteps && running; step++) {
@@ -114,9 +119,12 @@ public class MissionControl {
 
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
+                boolean exited = maze.isExit(robot.getX(), robot.getY());
                 dashboard.refresh(maze, robot, map, step, reply.totalReward, command);
                 dashboard.recordReward(reply.reward);
-                dashboard.endEpisode(episode, step, reply.totalReward, maze.isExit(robot.getX(), robot.getY()));
+                dashboard.endEpisode(episode, step, reply.totalReward, exited);
+                terminalDot.showFrame(maze, robot, episode, step, command);
+                terminalDot.showDone(exited, step);
                 break;
             }
 
@@ -128,6 +136,7 @@ public class MissionControl {
 
             dashboard.refresh(maze, robot, map, step, reply.totalReward, command);
             dashboard.recordReward(reply.reward);
+            terminalDot.showFrame(maze, robot, episode, step, command);
 
             // If we just stepped onto the exit, send one final observation so Python
             // can apply the exit reward and update Q-learning before the episode ends.
@@ -147,11 +156,14 @@ public class MissionControl {
                 dashboard.refresh(maze, robot, map, step, finalReply.totalReward, "STOP");
                 dashboard.recordReward(finalReply.reward);
                 dashboard.endEpisode(episode, step, finalReply.totalReward, true);
+                terminalDot.showFrame(maze, robot, episode, step, "EXIT");
+                terminalDot.showDone(true, step);
                 break;
             }
 
             if (step == maxSteps) {
                 dashboard.endEpisode(episode, step, reply.totalReward, false);
+                terminalDot.showDone(false, step);
             }
 
             sleepQuietly(stepDelayMs);

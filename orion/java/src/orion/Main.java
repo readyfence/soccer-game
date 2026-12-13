@@ -1,6 +1,7 @@
 package orion;
 
 import orion.dashboard.Dashboard;
+import orion.dashboard.TerminalDotView;
 import orion.mapping.OccupancyMap;
 import orion.maze.Maze;
 import orion.mission.MissionControl;
@@ -20,7 +21,9 @@ import orion.sensors.DistanceSensor;
  *   --episodes 15
  *   --delay 80
  *   --max-steps 250
- *   --headless   (run without opening the Swing window; prints to the terminal)
+ *   --maze easy|hard     (default: easy)
+ *   --terminal           (print a moving 'o' dot in the terminal)
+ *   --headless           (no Swing window)
  */
 public final class Main {
     private Main() {
@@ -33,6 +36,8 @@ public final class Main {
         int delayMsArg = 80;
         int maxStepsArg = 250;
         boolean headlessArg = false;
+        boolean terminalArg = false;
+        String mazeNameArg = "easy";
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -41,6 +46,8 @@ public final class Main {
                 case "--episodes" -> episodesArg = Integer.parseInt(args[++i]);
                 case "--delay" -> delayMsArg = Integer.parseInt(args[++i]);
                 case "--max-steps" -> maxStepsArg = Integer.parseInt(args[++i]);
+                case "--maze" -> mazeNameArg = args[++i];
+                case "--terminal" -> terminalArg = true;
                 case "--headless" -> headlessArg = true;
                 default -> System.out.println("Unknown arg: " + args[i]);
             }
@@ -52,9 +59,12 @@ public final class Main {
         final int delayMs = delayMsArg;
         final int maxSteps = maxStepsArg;
         final boolean headless = headlessArg;
+        final boolean terminal = terminalArg || headlessArg;
+        final String mazeName = mazeNameArg;
 
-        Maze maze = Maze.smallPracticeMaze();
-        System.out.println("ORION practice maze:");
+        Maze maze = Maze.byName(mazeName);
+        System.out.println("ORION maze (" + mazeName + "):");
+        System.out.println("Legend: # wall  . floor  S start  E exit  o = robot later");
         maze.printToTerminal();
         System.out.println();
 
@@ -62,6 +72,7 @@ public final class Main {
         MotorController motors = new MotorController(maze, robot);
         DistanceSensor sensors = new DistanceSensor(maze, robot);
         OccupancyMap map = new OccupancyMap(maze.getWidth(), maze.getHeight());
+        TerminalDotView terminalDot = new TerminalDotView(terminal);
 
         Dashboard dashboard = new Dashboard();
         if (!headless) {
@@ -88,7 +99,7 @@ public final class Main {
         System.out.println("Connected.");
 
         MissionControl mission = new MissionControl(
-                maze, robot, motors, sensors, map, brain, dashboard, maxSteps, delayMs
+                maze, robot, motors, sensors, map, brain, dashboard, terminalDot, maxSteps, delayMs
         );
 
         dashboard.setPauseHandler(ignored -> mission.requestPauseToggle());

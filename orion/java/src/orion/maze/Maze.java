@@ -69,7 +69,21 @@ public class Maze {
         this.exitY = ey;
     }
 
-    /** Small practice maze used by the simulation. */
+    /**
+     * Easy beginner maze (default): short path, only a couple of walls.
+     * Look for the moving dot 'o' when running with --terminal.
+     */
+    public static Maze easyMaze() {
+        return new Maze(new String[] {
+            "#######",
+            "#S....#",
+            "#.##..#",
+            "#....E#",
+            "#######"
+        });
+    }
+
+    /** Slightly harder practice maze with more corridors. */
     public static Maze smallPracticeMaze() {
         return new Maze(new String[] {
             "#########",
@@ -82,6 +96,17 @@ public class Maze {
             "#....E..#",
             "#########"
         });
+    }
+
+    /** Pick a built-in maze by name: easy (default) or hard. */
+    public static Maze byName(String name) {
+        if (name == null || name.isBlank() || name.equalsIgnoreCase("easy")) {
+            return easyMaze();
+        }
+        if (name.equalsIgnoreCase("hard") || name.equalsIgnoreCase("practice")) {
+            return smallPracticeMaze();
+        }
+        throw new IllegalArgumentException("Unknown maze: " + name + " (use easy or hard)");
     }
 
     public int getWidth() {

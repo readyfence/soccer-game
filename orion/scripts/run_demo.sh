@@ -7,7 +7,8 @@ JAVA_DIR="$ROOT/java"
 PY_DIR="$ROOT/python"
 PORT="${ORION_PORT:-8765}"
 EPISODES="${ORION_EPISODES:-8}"
-DELAY="${ORION_DELAY:-20}"
+DELAY="${ORION_DELAY:-80}"
+MAZE="${ORION_MAZE:-easy}"
 
 cd "$JAVA_DIR"
 mkdir -p out
@@ -31,4 +32,5 @@ for _ in $(seq 1 50); do
 done
 
 cd "$JAVA_DIR"
-java -cp out orion.Main --host 127.0.0.1 --port "$PORT" --episodes "$EPISODES" --delay "$DELAY" --headless
+# --terminal prints the moving 'o' dot; --maze easy is the short beginner maze.
+java -cp out orion.Main --host 127.0.0.1 --port "$PORT" --episodes "$EPISODES" --delay "$DELAY" --maze "$MAZE" --terminal --headless

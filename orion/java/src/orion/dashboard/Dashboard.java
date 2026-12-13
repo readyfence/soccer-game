@@ -293,24 +293,28 @@ public class Dashboard {
                 }
             }
 
-            // Robot body + heading notch.
+            // Robot as a bright yellow "dot" with a small heading mark.
             int rx = originX + robotX * size;
             int ry = originY + robotY * size;
-            g2.setColor(new Color(255, 170, 40));
-            g2.fillOval(rx + 4, ry + 4, size - 8, size - 8);
-            g2.setColor(Color.BLACK);
+            int inset = Math.max(4, size / 5);
+            g2.setColor(new Color(255, 220, 40));
+            g2.fillOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
+            g2.setColor(new Color(30, 30, 30));
+            g2.drawOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
             int cx = rx + size / 2;
             int cy = ry + size / 2;
             int nx = cx;
             int ny = cy;
+            int tip = Math.max(5, size / 4);
             switch (heading) {
-                case 'N' -> ny = ry + 6;
-                case 'E' -> nx = rx + size - 6;
-                case 'S' -> ny = ry + size - 6;
-                case 'W' -> nx = rx + 6;
+                case 'N' -> ny = cy - tip;
+                case 'E' -> nx = cx + tip;
+                case 'S' -> ny = cy + tip;
+                case 'W' -> nx = cx - tip;
                 default -> {
                 }
             }
+            g2.setColor(new Color(20, 20, 20));
             g2.fillOval(nx - 3, ny - 3, 6, 6);
 
             g2.dispose();
