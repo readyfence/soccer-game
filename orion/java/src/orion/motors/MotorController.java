@@ -1,18 +1,20 @@
 package orion.motors;
 
+import orion.hardware.MotorDriver;
 import orion.maze.Maze;
 import orion.robot.Robot;
 
 /**
- * Simulated drive motors.
+ * Simulated drive motors — the default {@link MotorDriver} implementation.
  *
- * On a real robot this class would send PWM signals to two wheels.
- * Here it only changes the robot's grid position / heading inside the maze.
+ * On a real robot, use {@link RealMotorDriver} (or another MotorDriver) that
+ * sends PWM / serial commands. This class only changes the robot's grid
+ * position / heading inside the maze.
  *
  * Commands match what the Python brain returns:
  *   FORWARD, TURN_LEFT, TURN_RIGHT, STOP
  */
-public class MotorController {
+public class MotorController implements MotorDriver {
     private final Maze maze;
     private final Robot robot;
 
@@ -25,6 +27,7 @@ public class MotorController {
         this.lastMoveBlocked = false;
     }
 
+    @Override
     public boolean wasLastMoveBlocked() {
         return lastMoveBlocked;
     }
@@ -34,6 +37,7 @@ public class MotorController {
      *
      * @return true if the command was understood
      */
+    @Override
     public boolean apply(String command) {
         lastMoveBlocked = false;
         if (command == null) {

@@ -2,6 +2,7 @@ package orion;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
+import orion.hardware.HardwareFactory;
 import orion.maze.Curriculum;
 import orion.maze.MazeLevel;
 import orion.mission.MissionControl;
@@ -23,6 +24,7 @@ import orion.navigation.BrainClient;
  *   --no-curriculum       stay on one maze
  *   --terminal
  *   --headless
+ *   --hardware simulated|real   motor/sensor driver (default simulated; also ORION_HARDWARE)
  */
 public final class Main {
     private Main() {
@@ -39,6 +41,7 @@ public final class Main {
         boolean curriculumArg = true;
         boolean foreverArg = false;
         String mazeNameArg = "curriculum";
+        HardwareFactory.Mode hardwareCli = null;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -56,6 +59,7 @@ public final class Main {
                 case "--no-curriculum" -> curriculumArg = false;
                 case "--terminal" -> terminalArg = true;
                 case "--headless" -> headlessArg = true;
+                case "--hardware" -> hardwareCli = HardwareFactory.parseMode(args[++i]);
                 default -> System.out.println("Unknown arg: " + args[i]);
             }
         }
@@ -79,9 +83,11 @@ public final class Main {
             curriculum = new Curriculum(new MazeLevel[] {startLevel});
         }
 
-        World world = new World(startLevel);
+        HardwareFactory.Mode hardwareMode = HardwareFactory.fromEnvOrDefault(hardwareCli);
+        World world = new World(startLevel, hardwareMode);
         System.out.println("ORION starting level: " + startLevel.getName());
         System.out.println(useCurriculum ? "Mode: curriculum (gets harder after mastery)" : "Mode: single maze");
+        System.out.println("Hardware: " + hardwareMode + " (MotorDriver / DistanceSensorDriver)");
         System.out.println("Legend: bold # / black bricks = walls | . = floor | E = exit | o = robot");
         world.getMaze().printToTerminal();
         System.out.println();

@@ -1,24 +1,34 @@
 package orion.mission;
 
+import orion.hardware.DistanceSensorDriver;
+import orion.hardware.HardwareFactory;
+import orion.hardware.MotorDriver;
 import orion.mapping.OccupancyMap;
 import orion.maze.Maze;
 import orion.maze.MazeLevel;
-import orion.motors.MotorController;
 import orion.robot.Robot;
-import orion.sensors.DistanceSensor;
 
 /**
  * Everything that changes when the curriculum advances to a harder maze.
+ *
+ * Motors and sensors go through {@link MotorDriver} / {@link DistanceSensorDriver}
+ * so a simulated or real hardware driver can be swapped without touching the mission loop.
  */
 public class World {
+    private final HardwareFactory.Mode hardwareMode;
     private MazeLevel level;
     private Maze maze;
     private Robot robot;
-    private MotorController motors;
-    private DistanceSensor sensors;
+    private MotorDriver motors;
+    private DistanceSensorDriver sensors;
     private OccupancyMap map;
 
     public World(MazeLevel level) {
+        this(level, HardwareFactory.Mode.SIMULATED);
+    }
+
+    public World(MazeLevel level, HardwareFactory.Mode hardwareMode) {
+        this.hardwareMode = hardwareMode == null ? HardwareFactory.Mode.SIMULATED : hardwareMode;
         load(level);
     }
 
@@ -26,9 +36,13 @@ public class World {
         this.level = level;
         this.maze = level.getMaze();
         this.robot = new Robot(maze.getStartX(), maze.getStartY(), 'E');
-        this.motors = new MotorController(maze, robot);
-        this.sensors = new DistanceSensor(maze, robot);
+        this.motors = HardwareFactory.createMotors(hardwareMode, maze, robot);
+        this.sensors = HardwareFactory.createSensors(hardwareMode, maze, robot);
         this.map = new OccupancyMap(maze.getWidth(), maze.getHeight());
+    }
+
+    public HardwareFactory.Mode getHardwareMode() {
+        return hardwareMode;
     }
 
     public MazeLevel getLevel() {
@@ -43,11 +57,11 @@ public class World {
         return robot;
     }
 
-    public MotorController getMotors() {
+    public MotorDriver getMotors() {
         return motors;
     }
 
-    public DistanceSensor getSensors() {
+    public DistanceSensorDriver getSensors() {
         return sensors;
     }
 
