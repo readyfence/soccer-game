@@ -133,19 +133,30 @@ public final class SelfChecks {
                     && !gridFingerprint(a).equals(gridFingerprint(other))
                     && a.hasPathStartToExit();
         });
-        check("generated mazes include pits with a pit-free exit path", () -> {
+        check("generated mazes put 2-3 pits only at dead-end tips", () -> {
             Maze m = MazeGenerator.generate(15, 13, 99L);
             Maze m2 = MazeGenerator.generate(21, 19, 12345L);
-            return m.trapCount() > 0
+            return m.trapCount() >= 1
+                    && m.trapCount() <= 3
+                    && m.pitsOnlyAtDeadEndTerminals()
                     && m.hasPathStartToExit()
                     && m.hasPitFreePathStartToExit()
-                    && m2.trapCount() >= 3
+                    && m2.trapCount() >= 2
+                    && m2.trapCount() <= 3
+                    && m2.pitsOnlyAtDeadEndTerminals()
                     && m2.hasPitFreePathStartToExit()
                     && m.isWalkable(m.getStartX(), m.getStartY());
         });
-        check("every curriculum maze keeps a pit-free path", () -> {
+        check("every curriculum maze keeps pit-free path and dead-end-only pits", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
-                if (!level.getMaze().hasPitFreePathStartToExit()) {
+                Maze maze = level.getMaze();
+                if (!maze.hasPitFreePathStartToExit()) {
+                    return false;
+                }
+                if (!maze.pitsOnlyAtDeadEndTerminals()) {
+                    return false;
+                }
+                if (maze.trapCount() > 3) {
                     return false;
                 }
             }

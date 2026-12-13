@@ -98,7 +98,7 @@ public final class MazeGenerator {
         cells[sy][sx] = Maze.START;
         cells[ey][ex] = Maze.EXIT;
 
-        // Sprinkle corridor pits — spread out, never block every route to the exit.
+        // Pits only at dead-end terminals (spur tips) — never on the through-path to EXIT.
         placePits(cells, sx, sy, ex, ey, rng);
 
         // If caller asked for an even size, pad one wall column/row so Maze(String[]) matches request.
@@ -112,18 +112,19 @@ public final class MazeGenerator {
     }
 
     /**
-     * Place pitfall cells on corridor floors.
+     * Place pitfall cells only at a few dead-end terminals (open degree 1).
      *
      * Rules:
-     *  - never on START/EXIT
-     *  - spread across the maze (min Chebyshev distance between pits)
-     *  - always leave at least one pit-free path START → EXIT
+     *  - only the tip cell of a dead-end spur — never mid-corridor / through-path
+     *  - only 2–3 tips get pits (seed picks which); remaining dead ends stay plain
+     *  - if the maze has fewer than 2–3 terminals, use whatever exists
+     *  - never on START/EXIT; solution path to EXIT never contains a pit
      *  - ORION cannot sense pits ahead of time; they only hurt on contact (−10)
      */
     private static void placePits(char[][] cells, int sx, int sy, int ex, int ey, Random rng) {
         int h = cells.length;
         int w = cells[0].length;
-        List<int[]> open = new ArrayList<>();
+        List<int[]> terminals = new ArrayList<>();
         for (int y = 1; y < h - 1; y++) {
             for (int x = 1; x < w - 1; x++) {
                 if (cells[y][x] != Maze.OPEN) {
@@ -132,28 +133,18 @@ public final class MazeGenerator {
                 if ((x == sx && y == sy) || (x == ex && y == ey)) {
                     continue;
                 }
-                // Prefer true corridor cells (at least one open neighbor already guaranteed).
-                open.add(new int[] {x, y});
+                if (openDegree(cells, x, y) == 1) {
+                    terminals.add(new int[] {x, y});
+                }
             }
         }
-        Collections.shuffle(open, rng);
-        int area = w * h;
-        int target;
-        if (area >= 350) {
-            target = 8;
-        } else if (area >= 240) {
-            target = 6;
-        } else if (area >= 160) {
-            target = 4;
-        } else if (area >= 90) {
-            target = 3;
-        } else {
-            target = 2;
-        }
-        target = Math.min(target, Math.max(1, open.size() / 10));
-        int minSep = area >= 240 ? 4 : 3;
+        Collections.shuffle(terminals, rng);
+        // Only 2–3 dead-end tips get pits (seed picks which). Fewer terminals → use what we have.
+        int want = terminals.size() >= 3 ? (2 + rng.nextInt(2)) : terminals.size();
+        int target = Math.min(want, terminals.size());
+        int minSep = (w * h) >= 240 ? 4 : 3;
         List<int[]> placed = new ArrayList<>();
-        for (int[] p : open) {
+        for (int[] p : terminals) {
             if (placed.size() >= target) {
                 break;
             }
@@ -168,14 +159,35 @@ public final class MazeGenerator {
             if (!far) {
                 continue;
             }
-            // Tentatively place; keep only if a pit-free route remains.
             cells[p[1]][p[0]] = Maze.TRAP;
+            // Belt-and-suspenders: refuse any placement that blocks the pit-free route.
             if (!pitFreePathExists(cells, sx, sy, ex, ey)) {
                 cells[p[1]][p[0]] = Maze.OPEN;
                 continue;
             }
             placed.add(p);
         }
+    }
+
+    /** Count walkable neighbors (open / start / exit — not walls or pits). */
+    private static int openDegree(char[][] cells, int x, int y) {
+        int h = cells.length;
+        int w = cells[0].length;
+        int n = 0;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            int nx = x + d[0];
+            int ny = y + d[1];
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                continue;
+            }
+            char c = cells[ny][nx];
+            if (c == Maze.WALL || c == Maze.TRAP) {
+                continue;
+            }
+            n += 1;
+        }
+        return n;
     }
 
     /** BFS treating pits as blocked — used while placing so EXIT stays reachable without pits. */

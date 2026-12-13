@@ -314,6 +314,42 @@ public class Maze {
         return n;
     }
 
+    /**
+     * True when {@code (x,y)} is a dead-end tip: walkable with exactly one walkable neighbor.
+     * Pits must sit only on these terminals (and never on START/EXIT / the solution path).
+     */
+    public boolean isDeadEndTerminal(int x, int y) {
+        if (!isWalkable(x, y)) {
+            return false;
+        }
+        int n = 0;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            if (isWalkable(x + d[0], y + d[1])) {
+                n += 1;
+            }
+        }
+        return n == 1;
+    }
+
+    /** True when every pit is a dead-end terminal (and not START/EXIT). */
+    public boolean pitsOnlyAtDeadEndTerminals() {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (!isTrap(x, y)) {
+                    continue;
+                }
+                if ((x == startX && y == startY) || (x == exitX && y == exitY)) {
+                    return false;
+                }
+                if (!isDeadEndTerminal(x, y)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Print the maze to the terminal (useful before the GUI exists). */
     public void printToTerminal() {
         for (int y = 0; y < height; y++) {

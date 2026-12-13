@@ -30,6 +30,7 @@ public final class LandmarkPlacer {
 
     public static void place(Maze maze, long seed) {
         Random rng = new Random(seed);
+        List<int[]> nearPits = new ArrayList<>();
         List<int[]> junctions = new ArrayList<>();
         List<int[]> corridors = new ArrayList<>();
         for (int y = 1; y < maze.getHeight() - 1; y++) {
@@ -44,19 +45,32 @@ public final class LandmarkPlacer {
                     continue;
                 }
                 int deg = openDegree(maze, x, y);
-                if (deg >= 3) {
+                // Approach cell to a dead-end pit → camera hint before walking into the tip.
+                if (adjacentToPit(maze, x, y)) {
+                    nearPits.add(new int[] {x, y});
+                } else if (deg >= 3) {
                     junctions.add(new int[] {x, y});
                 } else if (deg == 2) {
                     corridors.add(new int[] {x, y});
                 }
             }
         }
+        Collections.shuffle(nearPits, rng);
         Collections.shuffle(junctions, rng);
         Collections.shuffle(corridors, rng);
 
         int area = maze.getWidth() * maze.getHeight();
         int target = Math.max(3, Math.min(12, area / 28));
         List<int[]> chosen = new ArrayList<>();
+        // Prefer landmarks that warn about nearby dead-end pits.
+        for (int[] p : nearPits) {
+            if (chosen.size() >= target) {
+                break;
+            }
+            if (farEnough(chosen, p, 2)) {
+                chosen.add(p);
+            }
+        }
         for (int[] p : junctions) {
             if (chosen.size() >= target) {
                 break;
@@ -95,6 +109,16 @@ public final class LandmarkPlacer {
             }
         }
         return n;
+    }
+
+    private static boolean adjacentToPit(Maze maze, int x, int y) {
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            if (maze.isTrap(x + d[0], y + d[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean farEnough(List<int[]> placed, int[] p, int minSep) {
