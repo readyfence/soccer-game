@@ -6,16 +6,17 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAVA_DIR="$ROOT/java"
 PY_DIR="$ROOT/python"
 PORT="${ORION_PORT:-8765}"
-EPISODES="${ORION_EPISODES:-8}"
-DELAY="${ORION_DELAY:-80}"
-MAZE="${ORION_MAZE:-easy}"
+EPISODES="${ORION_EPISODES:-60}"
+DELAY="${ORION_DELAY:-20}"
+FRESH="${ORION_FRESH:---fresh}"
 
 cd "$JAVA_DIR"
 mkdir -p out
 javac -d out $(find src -name '*.java')
 
 cd "$PY_DIR"
-PYTHONUNBUFFERED=1 python3 -m brain.server --host 127.0.0.1 --port "$PORT" &
+# shellcheck disable=SC2086
+PYTHONUNBUFFERED=1 python3 -m brain.server --host 127.0.0.1 --port "$PORT" $FRESH &
 BRAIN_PID=$!
 cleanup() {
   kill "$BRAIN_PID" 2>/dev/null || true
@@ -32,5 +33,5 @@ for _ in $(seq 1 50); do
 done
 
 cd "$JAVA_DIR"
-# --terminal prints the moving 'o' dot; --maze easy is the short beginner maze.
-java -cp out orion.Main --host 127.0.0.1 --port "$PORT" --episodes "$EPISODES" --delay "$DELAY" --maze "$MAZE" --terminal --headless
+# Curriculum starts on the tiny open maze and only levels up AFTER it gets through.
+java -cp out orion.Main --host 127.0.0.1 --port "$PORT" --episodes "$EPISODES" --delay "$DELAY" --curriculum --terminal --headless

@@ -2,28 +2,26 @@ package orion;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
-import orion.mapping.OccupancyMap;
-import orion.maze.Maze;
+import orion.maze.Curriculum;
+import orion.maze.MazeLevel;
 import orion.mission.MissionControl;
-import orion.motors.MotorController;
+import orion.mission.World;
 import orion.navigation.BrainClient;
-import orion.robot.Robot;
-import orion.sensors.DistanceSensor;
 
 /**
  * Entry point for the Java side of ORION.
  *
- * Start the Python brain first, then run this class.
- *
  * Optional args:
  *   --host 127.0.0.1
  *   --port 8765
- *   --episodes 15
- *   --delay 80
+ *   --episodes 80
+ *   --delay 40
  *   --max-steps 250
- *   --maze easy|hard     (default: easy)
- *   --terminal           (print a moving 'o' dot in the terminal)
- *   --headless           (no Swing window)
+ *   --curriculum          (default) advance to harder mazes after mastery
+ *   --maze easy|hard|levelN
+ *   --no-curriculum       stay on one maze
+ *   --terminal
+ *   --headless
  */
 public final class Main {
     private Main() {
@@ -32,12 +30,13 @@ public final class Main {
     public static void main(String[] args) throws Exception {
         String hostArg = "127.0.0.1";
         int portArg = 8765;
-        int episodesArg = 15;
-        int delayMsArg = 80;
+        int episodesArg = 80;
+        int delayMsArg = 40;
         int maxStepsArg = 250;
         boolean headlessArg = false;
         boolean terminalArg = false;
-        String mazeNameArg = "easy";
+        boolean curriculumArg = true;
+        String mazeNameArg = "curriculum";
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -46,7 +45,12 @@ public final class Main {
                 case "--episodes" -> episodesArg = Integer.parseInt(args[++i]);
                 case "--delay" -> delayMsArg = Integer.parseInt(args[++i]);
                 case "--max-steps" -> maxStepsArg = Integer.parseInt(args[++i]);
-                case "--maze" -> mazeNameArg = args[++i];
+                case "--maze" -> {
+                    mazeNameArg = args[++i];
+                    curriculumArg = false;
+                }
+                case "--curriculum" -> curriculumArg = true;
+                case "--no-curriculum" -> curriculumArg = false;
                 case "--terminal" -> terminalArg = true;
                 case "--headless" -> headlessArg = true;
                 default -> System.out.println("Unknown arg: " + args[i]);
@@ -60,26 +64,30 @@ public final class Main {
         final int maxSteps = maxStepsArg;
         final boolean headless = headlessArg;
         final boolean terminal = terminalArg || headlessArg;
-        final String mazeName = mazeNameArg;
+        final boolean useCurriculum = curriculumArg;
 
-        Maze maze = Maze.byName(mazeName);
-        System.out.println("ORION maze (" + mazeName + "):");
-        System.out.println("Legend: # wall  . floor  S start  E exit  o = robot later");
-        maze.printToTerminal();
+        Curriculum curriculum = Curriculum.defaultCurriculum();
+        MazeLevel startLevel = useCurriculum ? curriculum.current() : MazeLevel.byName(mazeNameArg);
+        if (!useCurriculum) {
+            // Single-maze mode still uses a tiny curriculum wrapper for status text.
+            curriculum = new Curriculum(new MazeLevel[] {startLevel});
+        }
+
+        World world = new World(startLevel);
+        System.out.println("ORION starting level: " + startLevel.getName());
+        System.out.println(useCurriculum ? "Mode: curriculum (gets harder after mastery)" : "Mode: single maze");
+        System.out.println("Legend: bold # / black bricks = walls | . = floor | E = exit | o = robot");
+        world.getMaze().printToTerminal();
         System.out.println();
 
-        Robot robot = new Robot(maze.getStartX(), maze.getStartY(), 'E');
-        MotorController motors = new MotorController(maze, robot);
-        DistanceSensor sensors = new DistanceSensor(maze, robot);
-        OccupancyMap map = new OccupancyMap(maze.getWidth(), maze.getHeight());
         TerminalDotView terminalDot = new TerminalDotView(terminal);
-
         Dashboard dashboard = new Dashboard();
         if (!headless) {
             dashboard.show();
         } else {
             dashboard.appendLog("Headless mode — dashboard window hidden");
         }
+        dashboard.setLevelInfo(startLevel.getName(), curriculum.statusLine());
 
         System.out.println("Connecting to Python brain at " + host + ":" + port + " ...");
         BrainClient brain = new BrainClient(host, port);
@@ -99,7 +107,7 @@ public final class Main {
         System.out.println("Connected.");
 
         MissionControl mission = new MissionControl(
-                maze, robot, motors, sensors, map, brain, dashboard, terminalDot, maxSteps, delayMs
+                world, brain, dashboard, terminalDot, curriculum, useCurriculum, maxSteps, delayMs
         );
 
         dashboard.setPauseHandler(ignored -> mission.requestPauseToggle());
@@ -115,7 +123,6 @@ public final class Main {
             } finally {
                 brain.close();
                 if (headless) {
-                    // In headless/CI mode, exit after training so scripts can finish.
                     System.exit(0);
                 }
             }

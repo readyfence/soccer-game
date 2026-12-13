@@ -46,9 +46,10 @@ public class TerminalDotView {
                 } else if (maze.isExit(x, y)) {
                     line.append('E');
                 } else if (maze.isWall(x, y)) {
-                    line.append('#');
+                    // Bold block wall — easier to spot than '#'.
+                    line.append('█');
                 } else {
-                    line.append('.');
+                    line.append(' ');
                 }
             }
             System.out.println(line);

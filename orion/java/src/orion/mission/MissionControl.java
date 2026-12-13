@@ -2,31 +2,24 @@ package orion.mission;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
-import orion.mapping.OccupancyMap;
+import orion.maze.Curriculum;
 import orion.maze.Maze;
-import orion.motors.MotorController;
 import orion.navigation.BrainClient;
-import orion.robot.Robot;
 import orion.sensors.DistanceSensor;
 
 /**
  * MissionControl is the "conductor".
  *
- * Each episode:
- *   1. Reset robot to start
- *   2. Tell Python a new episode began
- *   3. Loop: sense → ask brain → move → update map/UI
- *   4. Stop at exit, STOP command, or max steps
+ * Supports a single maze or a curriculum that gets harder after ORION
+ * masters the current level (fast exits in a row).
  */
 public class MissionControl {
-    private final Maze maze;
-    private final Robot robot;
-    private final MotorController motors;
-    private final DistanceSensor sensors;
-    private final OccupancyMap map;
+    private final World world;
     private final BrainClient brain;
     private final Dashboard dashboard;
     private final TerminalDotView terminalDot;
+    private final Curriculum curriculum;
+    private final boolean useCurriculum;
     private final int maxSteps;
     private final int stepDelayMs;
 
@@ -34,25 +27,21 @@ public class MissionControl {
     private volatile boolean pauseRequested;
 
     public MissionControl(
-            Maze maze,
-            Robot robot,
-            MotorController motors,
-            DistanceSensor sensors,
-            OccupancyMap map,
+            World world,
             BrainClient brain,
             Dashboard dashboard,
             TerminalDotView terminalDot,
+            Curriculum curriculum,
+            boolean useCurriculum,
             int maxSteps,
             int stepDelayMs
     ) {
-        this.maze = maze;
-        this.robot = robot;
-        this.motors = motors;
-        this.sensors = sensors;
-        this.map = map;
+        this.world = world;
         this.brain = brain;
         this.dashboard = dashboard;
         this.terminalDot = terminalDot != null ? terminalDot : new TerminalDotView(false);
+        this.curriculum = curriculum;
+        this.useCurriculum = useCurriculum;
         this.maxSteps = maxSteps;
         this.stepDelayMs = stepDelayMs;
     }
@@ -66,14 +55,43 @@ public class MissionControl {
         running = false;
     }
 
-    /**
-     * Run several training episodes in a background-friendly way.
-     * Call from a non-EDT thread so the Swing UI stays responsive.
-     */
     public void runEpisodes(int episodeCount) throws Exception {
         running = true;
+        dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
         for (int episode = 1; episode <= episodeCount && running; episode++) {
-            runOneEpisode(episode);
+            EpisodeResult result = runOneEpisode(episode);
+            if (useCurriculum && curriculum != null) {
+                if (!result.reachedExit) {
+                    System.out.println(
+                            "[mission] Episode " + episode + ": did NOT reach exit — "
+                                    + "stay on " + world.getLevel().getName() + " until it gets through."
+                    );
+                    dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
+                } else {
+                    System.out.println(
+                            "[mission] Episode " + episode + ": EXIT in " + result.steps
+                                    + " steps on " + world.getLevel().getName()
+                    );
+                }
+                boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
+                dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                if (advanced) {
+                    // Only happens after enough successful exits on the current maze.
+                    world.load(curriculum.current());
+                    dashboard.appendLog("Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    dashboard.appendLog(curriculum.statusLine());
+                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                    System.out.println("[mission] Cleared previous maze. LEVEL UP → " + world.getLevel().getName());
+                    System.out.println("[mission] " + curriculum.statusLine());
+                    world.getMaze().printToTerminal();
+                    System.out.println();
+                } else if (curriculum.isComplete()) {
+                    dashboard.appendLog("Curriculum complete — hardest maze mastered!");
+                    dashboard.setStatus("Curriculum complete");
+                    System.out.println("[mission] Curriculum complete — hardest maze mastered!");
+                    break;
+                }
+            }
         }
         if (running) {
             dashboard.setStatus("Training finished");
@@ -82,21 +100,28 @@ public class MissionControl {
         }
     }
 
-    private void runOneEpisode(int episode) throws Exception {
-        resetRobot();
-        map.reset();
-        map.markRobotCell(robot, maze);
-        map.updateFromSensors(robot, sensors);
+    private EpisodeResult runOneEpisode(int episode) throws Exception {
+        world.resetRobotToStart();
+        world.getMap().reset();
+        world.getMap().markRobotCell(world.getRobot(), world.getMaze());
+        world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
 
-        BrainClient.BrainReply resetReply = brain.sendReset(episode);
+        String levelName = world.getLevel().getName();
+        int levelIndex = world.getLevel().getIndex();
+
+        BrainClient.BrainReply resetReply = brain.sendReset(episode, levelName, levelIndex);
         dashboard.beginEpisode(episode, resetReply.message);
         dashboard.refresh(
-                maze, robot, map, 0, 0.0, "Episode " + episode + " started",
+                world.getMaze(), world.getRobot(), world.getMap(), 0, 0.0,
+                "Episode " + episode + " started",
                 resetReply.epsilon, resetReply.qStates, resetReply.updates
         );
-        terminalDot.showFrame(maze, robot, episode, 0, "START");
+        terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, 0, "START");
 
         boolean bumped = false;
+        boolean reachedExit = false;
+        int finishedSteps = 0;
+
         for (int step = 1; step <= maxSteps && running; step++) {
             while (pauseRequested && running) {
                 sleepQuietly(50);
@@ -105,86 +130,89 @@ public class MissionControl {
                 break;
             }
 
-            DistanceSensor.SensorReading reading = sensors.readAll();
-            boolean atExit = maze.isExit(robot.getX(), robot.getY());
+            DistanceSensor.SensorReading reading = world.getSensors().readAll();
+            boolean atExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
 
             BrainClient.BrainReply reply = brain.sendObservation(
-                    robot.getX(),
-                    robot.getY(),
-                    robot.getHeading(),
+                    world.getRobot().getX(),
+                    world.getRobot().getY(),
+                    world.getRobot().getHeading(),
                     reading.front(),
                     reading.left(),
                     reading.right(),
                     atExit,
                     bumped,
-                    step
+                    step,
+                    levelName,
+                    levelIndex
             );
 
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
-                boolean exited = maze.isExit(robot.getX(), robot.getY());
+                reachedExit = world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY());
+                finishedSteps = step;
                 dashboard.refresh(
-                        maze, robot, map, step, reply.totalReward, command,
+                        world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
                         reply.epsilon, reply.qStates, reply.updates
                 );
                 dashboard.recordReward(reply.reward);
-                dashboard.endEpisode(episode, step, reply.totalReward, exited);
-                terminalDot.showFrame(maze, robot, episode, step, command);
-                terminalDot.showDone(exited, step);
+                dashboard.endEpisode(episode, step, reply.totalReward, reachedExit);
+                terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
+                terminalDot.showDone(reachedExit, step);
                 break;
             }
 
-            motors.apply(command);
-            bumped = motors.wasLastMoveBlocked();
+            world.getMotors().apply(command);
+            bumped = world.getMotors().wasLastMoveBlocked();
 
-            map.markRobotCell(robot, maze);
-            map.updateFromSensors(robot, sensors);
+            world.getMap().markRobotCell(world.getRobot(), world.getMaze());
+            world.getMap().updateFromSensors(world.getRobot(), world.getSensors());
 
             dashboard.refresh(
-                    maze, robot, map, step, reply.totalReward, command,
+                    world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
                     reply.epsilon, reply.qStates, reply.updates
             );
             dashboard.recordReward(reply.reward);
-            terminalDot.showFrame(maze, robot, episode, step, command);
+            terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, command);
 
-            // If we just stepped onto the exit, send one final observation so Python
-            // can apply the exit reward and update Q-learning before the episode ends.
-            if (maze.isExit(robot.getX(), robot.getY())) {
-                DistanceSensor.SensorReading finalReading = sensors.readAll();
+            if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())) {
+                DistanceSensor.SensorReading finalReading = world.getSensors().readAll();
                 BrainClient.BrainReply finalReply = brain.sendObservation(
-                        robot.getX(),
-                        robot.getY(),
-                        robot.getHeading(),
+                        world.getRobot().getX(),
+                        world.getRobot().getY(),
+                        world.getRobot().getHeading(),
                         finalReading.front(),
                         finalReading.left(),
                         finalReading.right(),
                         true,
                         bumped,
-                        step
+                        step,
+                        levelName,
+                        levelIndex
                 );
+                reachedExit = true;
+                finishedSteps = step;
                 dashboard.refresh(
-                        maze, robot, map, step, finalReply.totalReward, "STOP",
+                        world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",
                         finalReply.epsilon, finalReply.qStates, finalReply.updates
                 );
                 dashboard.recordReward(finalReply.reward);
                 dashboard.endEpisode(episode, step, finalReply.totalReward, true);
-                terminalDot.showFrame(maze, robot, episode, step, "EXIT");
+                terminalDot.showFrame(world.getMaze(), world.getRobot(), episode, step, "EXIT");
                 terminalDot.showDone(true, step);
                 break;
             }
 
             if (step == maxSteps) {
+                finishedSteps = step;
                 dashboard.endEpisode(episode, step, reply.totalReward, false);
                 terminalDot.showDone(false, step);
             }
 
             sleepQuietly(stepDelayMs);
         }
-    }
 
-    private void resetRobot() {
-        robot.setPosition(maze.getStartX(), maze.getStartY());
-        robot.setHeading('E');
+        return new EpisodeResult(reachedExit, finishedSteps);
     }
 
     private static void sleepQuietly(int ms) {
@@ -193,5 +221,8 @@ public class MissionControl {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private record EpisodeResult(boolean reachedExit, int steps) {
     }
 }

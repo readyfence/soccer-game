@@ -56,6 +56,22 @@ public class BrainClient implements AutoCloseable {
             boolean bumped,
             int step
     ) throws IOException {
+        return sendObservation(x, y, heading, front, left, right, atExit, bumped, step, "default", 0);
+    }
+
+    public BrainReply sendObservation(
+            int x,
+            int y,
+            char heading,
+            int front,
+            int left,
+            int right,
+            boolean atExit,
+            boolean bumped,
+            int step,
+            String levelName,
+            int levelIndex
+    ) throws IOException {
         String json = "{"
                 + "\"type\":\"observation\","
                 + "\"x\":" + x + ","
@@ -66,14 +82,32 @@ public class BrainClient implements AutoCloseable {
                 + "\"right\":" + right + ","
                 + "\"at_exit\":" + atExit + ","
                 + "\"bumped\":" + bumped + ","
-                + "\"step\":" + step
+                + "\"step\":" + step + ","
+                + "\"level\":\"" + escape(levelName) + "\","
+                + "\"level_index\":" + levelIndex
                 + "}";
         return request(json);
     }
 
     public BrainReply sendReset(int episode) throws IOException {
-        String json = "{\"type\":\"reset\",\"episode\":" + episode + "}";
+        return sendReset(episode, "default", 0);
+    }
+
+    public BrainReply sendReset(int episode, String levelName, int levelIndex) throws IOException {
+        String json = "{"
+                + "\"type\":\"reset\","
+                + "\"episode\":" + episode + ","
+                + "\"level\":\"" + escape(levelName) + "\","
+                + "\"level_index\":" + levelIndex
+                + "}";
         return request(json);
+    }
+
+    private static String escape(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     public void sendShutdown() {

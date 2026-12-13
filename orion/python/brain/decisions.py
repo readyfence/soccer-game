@@ -32,14 +32,15 @@ def make_state(observation: dict) -> str:
             return "1"
         return "2+"
 
+    level = str(observation.get("level", "default"))
     x = int(observation.get("x", 0))
     y = int(observation.get("y", 0))
     heading = str(observation.get("heading", "N"))
     front = bucket(int(observation.get("front", 0)))
     left = bucket(int(observation.get("left", 0)))
     right = bucket(int(observation.get("right", 0)))
-    # Include x,y so the agent can learn location-specific routes.
-    return f"{x},{y},{heading},F{front},L{left},R{right}"
+    # Include level + x,y so each maze keeps its own learned routes.
+    return f"{level}|{x},{y},{heading},F{front},L{left},R{right}"
 
 
 def suggest_actions(observation: dict, allow_bump_learning: bool = True) -> list[str]:

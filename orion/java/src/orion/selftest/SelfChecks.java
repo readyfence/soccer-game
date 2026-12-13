@@ -1,0 +1,114 @@
+package orion.selftest;
+
+import orion.maze.Curriculum;
+import orion.maze.Maze;
+import orion.maze.MazeLevel;
+import orion.motors.MotorController;
+import orion.robot.Robot;
+import orion.sensors.DistanceSensor;
+
+/**
+ * Lightweight Java checks (no JUnit required).
+ * Run: java -cp out orion.selftest.SelfChecks
+ */
+public final class SelfChecks {
+    private SelfChecks() {
+    }
+
+    private static int passed;
+    private static int failed;
+
+    public static void main(String[] args) {
+        check("easy maze has start and exit", () -> {
+            Maze m = Maze.easyMaze();
+            return m.isWalkable(m.getStartX(), m.getStartY()) && m.isExit(m.getExitX(), m.getExitY());
+        });
+        check("walls are not walkable", () -> {
+            Maze m = Maze.easyMaze();
+            return m.isWall(0, 0) && !m.isWalkable(0, 0);
+        });
+        check("forward into wall bumps", () -> {
+            Maze m = Maze.easyMaze();
+            Robot r = new Robot(m.getStartX(), m.getStartY(), 'N'); // face border wall
+            MotorController motors = new MotorController(m, r);
+            int x = r.getX();
+            int y = r.getY();
+            motors.apply("FORWARD");
+            return motors.wasLastMoveBlocked() && r.getX() == x && r.getY() == y;
+        });
+        check("turn then forward can move", () -> {
+            Maze m = Maze.easyMaze();
+            Robot r = new Robot(m.getStartX(), m.getStartY(), 'E');
+            MotorController motors = new MotorController(m, r);
+            motors.apply("FORWARD");
+            return !motors.wasLastMoveBlocked() && r.getX() == m.getStartX() + 1;
+        });
+        check("sensor front is zero at wall", () -> {
+            Maze m = Maze.easyMaze();
+            Robot r = new Robot(m.getStartX(), m.getStartY(), 'W');
+            DistanceSensor sensors = new DistanceSensor(m, r);
+            return sensors.front() == 0;
+        });
+        check("curriculum does not advance without exit", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            boolean advanced = c.recordEpisode(false, 3);
+            return !advanced && c.getLevelIndex() == 0 && c.getStreak() == 0;
+        });
+        check("curriculum does not advance on slow exit", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            int limit = c.current().getMasteryStepLimit();
+            boolean advanced = c.recordEpisode(true, limit + 5);
+            return !advanced && c.getStreak() == 0;
+        });
+        check("curriculum advances only after streak of fast exits", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            int need = c.current().getMasteryStreakNeeded();
+            int limit = c.current().getMasteryStepLimit();
+            boolean advanced = false;
+            for (int i = 0; i < need; i++) {
+                advanced = c.recordEpisode(true, Math.max(1, limit - 1));
+            }
+            return advanced && c.getLevelIndex() == 1;
+        });
+        check("all curriculum mazes parse", () -> {
+            for (MazeLevel level : MazeLevel.curriculum()) {
+                Maze m = level.getMaze();
+                if (!m.isWalkable(m.getStartX(), m.getStartY())) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        check("level1 is smaller than level5", () -> {
+            MazeLevel[] levels = MazeLevel.curriculum();
+            Maze a = levels[0].getMaze();
+            Maze b = levels[levels.length - 1].getMaze();
+            return a.getWidth() * a.getHeight() < b.getWidth() * b.getHeight();
+        });
+
+        System.out.println();
+        System.out.println("SelfChecks: " + passed + " passed, " + failed + " failed");
+        if (failed > 0) {
+            System.exit(1);
+        }
+    }
+
+    private interface Cond {
+        boolean ok() throws Exception;
+    }
+
+    private static void check(String name, Cond cond) {
+        try {
+            if (cond.ok()) {
+                passed += 1;
+                System.out.println("OK  " + name);
+            } else {
+                failed += 1;
+                System.out.println("FAIL " + name);
+            }
+        } catch (Exception e) {
+            failed += 1;
+            System.out.println("FAIL " + name + " (" + e.getMessage() + ")");
+        }
+    }
+}

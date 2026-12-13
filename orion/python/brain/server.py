@@ -47,6 +47,7 @@ class BrainSession:
         self.last_action: str | None = None
         self.steps = 0
         self.episode_results: list[dict[str, Any]] = []
+        self.current_level = "default"
 
         if self.persist and self.agent.load(self.q_path):
             print(
@@ -68,22 +69,28 @@ class BrainSession:
 
     def _reset(self, message: dict[str, Any]) -> dict[str, Any]:
         episode = int(message.get("episode", 1))
+        level = str(message.get("level", "default"))
         if self.memory.episode > 0:
             self.agent.decay_epsilon()
             if self.persist:
                 self.agent.save(self.q_path)
+        # New harder maze → explore a bit more again.
+        if level != self.current_level and self.current_level != "default":
+            self.agent.epsilon = max(self.agent.epsilon, min(0.35, self.agent.epsilon + 0.12))
+            print(f"[brain] Level changed {self.current_level} → {level}; epsilon bumped to {self.agent.epsilon:.3f}")
+        self.current_level = level
         self.memory.reset(episode)
         self.total_reward = 0.0
         self.last_state = None
         self.last_action = None
         self.steps = 0
         print(
-            f"[brain] RL episode {episode} | epsilon={self.agent.epsilon:.3f} "
+            f"[brain] RL episode {episode} | level={level} | epsilon={self.agent.epsilon:.3f} "
             f"| Q-states={self.agent.state_count()} | updates={self.agent.updates}"
         )
         return {
             "type": "ack",
-            "message": f"RL episode {episode} ready (Q-learning)",
+            "message": f"RL episode {episode} ready ({level})",
             "epsilon": self.agent.epsilon,
             "q_states": self.agent.state_count(),
             "updates": self.agent.updates,

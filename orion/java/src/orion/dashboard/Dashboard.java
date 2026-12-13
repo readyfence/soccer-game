@@ -38,6 +38,7 @@ public class Dashboard {
     private final MazePanel mazePanel;
     private final RewardGraphPanel graphPanel;
     private final JLabel learningLabel;
+    private final JLabel levelLabel;
     private final JLabel episodeLabel;
     private final JLabel stepLabel;
     private final JLabel rewardLabel;
@@ -61,6 +62,7 @@ public class Dashboard {
         graphPanel = new RewardGraphPanel();
 
         learningLabel = statLabel("RL: Q-learning");
+        levelLabel = statLabel("Level: -");
         episodeLabel = statLabel("Episode: -");
         stepLabel = statLabel("Step: 0");
         rewardLabel = statLabel("Total reward: 0.0");
@@ -73,6 +75,7 @@ public class Dashboard {
         stats.setLayout(new java.awt.GridLayout(0, 1, 4, 4));
         stats.setBorder(new EmptyBorder(8, 8, 8, 8));
         stats.add(learningLabel);
+        stats.add(levelLabel);
         stats.add(episodeLabel);
         stats.add(stepLabel);
         stats.add(rewardLabel);
@@ -139,6 +142,14 @@ public class Dashboard {
 
     public void setStatus(String status) {
         SwingUtilities.invokeLater(() -> statusLabel.setText("Status: " + status));
+    }
+
+    public void setLevelInfo(String levelName, String statusLine) {
+        SwingUtilities.invokeLater(() -> levelLabel.setText(
+                statusLine == null || statusLine.isBlank()
+                        ? "Level: " + levelName
+                        : "Level: " + levelName + "  |  " + statusLine
+        ));
     }
 
     public void beginEpisode(int episode, String message) {
@@ -283,38 +294,55 @@ public class Dashboard {
                     int px = originX + x * size;
                     int py = originY + y * size;
 
-                    // True maze (faint) so beginners can see the world.
+                    // Bold, high-contrast walls so beginners can spot barriers instantly.
                     if (maze.isWall(x, y)) {
-                        g2.setColor(new Color(45, 52, 64));
+                        g2.setColor(new Color(18, 18, 22));
+                        g2.fillRect(px, py, size, size);
+                        // Brick-style hatch for extra wall identity.
+                        g2.setColor(new Color(70, 70, 78));
+                        int brick = Math.max(4, size / 4);
+                        for (int by = py; by < py + size; by += brick) {
+                            g2.drawLine(px, by, px + size - 1, by);
+                        }
+                        for (int bx = px; bx < px + size; bx += brick * 2) {
+                            g2.drawLine(bx, py, bx, py + size - 1);
+                        }
+                        g2.setColor(new Color(210, 210, 220));
+                        g2.setStroke(new java.awt.BasicStroke(Math.max(2f, size / 10f)));
+                        g2.drawRect(px + 1, py + 1, size - 3, size - 3);
                     } else if (maze.isExit(x, y)) {
-                        g2.setColor(new Color(40, 90, 60));
+                        g2.setColor(new Color(34, 140, 70));
+                        g2.fillRect(px, py, size, size);
+                        g2.setColor(new Color(180, 255, 200));
+                        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(10, size / 2)));
+                        g2.drawString("E", px + size / 3, py + (int) (size * 0.68));
                     } else {
-                        g2.setColor(new Color(32, 38, 48));
+                        g2.setColor(new Color(235, 235, 230));
+                        g2.fillRect(px, py, size, size);
                     }
-                    g2.fillRect(px, py, size, size);
 
-                    // Explored overlay from ORION's map.
-                    if (known != null && y < mapH && x < mapW) {
+                    // Explored overlay from ORION's map (never hide bold walls).
+                    if (!maze.isWall(x, y) && known != null && y < mapH && x < mapW) {
                         OccupancyMap.CellState state = known[y][x];
                         if (state == OccupancyMap.CellState.OPEN) {
-                            g2.setColor(new Color(70, 120, 180, 120));
-                            g2.fillRect(px, py, size, size);
-                        } else if (state == OccupancyMap.CellState.WALL) {
-                            g2.setColor(new Color(180, 70, 70, 140));
+                            g2.setColor(new Color(70, 140, 220, 90));
                             g2.fillRect(px, py, size, size);
                         } else if (state == OccupancyMap.CellState.EXIT) {
-                            g2.setColor(new Color(80, 200, 120, 160));
+                            g2.setColor(new Color(80, 200, 120, 100));
                             g2.fillRect(px, py, size, size);
                         }
                     }
 
-                    if (occupancy != null && occupancy.wasVisited(x, y)) {
-                        g2.setColor(new Color(220, 200, 80, 90));
+                    if (!maze.isWall(x, y) && occupancy != null && occupancy.wasVisited(x, y)) {
+                        g2.setColor(new Color(240, 180, 40, 140));
                         g2.fillOval(px + size / 3, py + size / 3, size / 3, size / 3);
                     }
 
-                    g2.setColor(new Color(20, 22, 28));
-                    g2.drawRect(px, py, size, size);
+                    if (!maze.isWall(x, y)) {
+                        g2.setColor(new Color(160, 160, 160));
+                        g2.setStroke(new java.awt.BasicStroke(1f));
+                        g2.drawRect(px, py, size, size);
+                    }
                 }
             }
 

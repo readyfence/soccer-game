@@ -51,12 +51,15 @@ java -cp out orion.Main
 Optional flags for Java:
 
 ```bash
-java -cp out orion.Main --maze easy --terminal --episodes 10 --delay 120
+java -cp out orion.Main --curriculum --terminal --episodes 80 --delay 40
 ```
 
-- `--maze easy` — short beginner maze (default). Use `--maze hard` for the larger one.
-- `--terminal` — animate ORION as a moving `o` dot in the terminal.
+- `--curriculum` — start on a tiny maze and only level up **after ORION reaches the exit** enough times (default).
+- `--maze easy` / `--maze hard` — stay on one maze (`--no-curriculum`).
+- `--terminal` — animate ORION as a moving `o` dot; walls render as bold `█` blocks.
 - `--headless` — skip the Swing window (also enables the terminal dot view).
+
+Walls in the Swing dashboard are high-contrast black bricks so they are easy to spot.
 
 ## Reinforcement learning
 
