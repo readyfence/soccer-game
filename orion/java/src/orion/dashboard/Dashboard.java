@@ -239,8 +239,15 @@ public class Dashboard {
         return copy;
     }
 
-    /** Draws the true maze walls lightly, explored cells boldly, and the robot. */
+    /**
+     * Paper-notebook maze: white path, black ink line walls (like a maze you draw by hand).
+     */
     private static class MazePanel extends JPanel {
+        private static final Color PAPER = new Color(252, 248, 235);
+        private static final Color INK = new Color(20, 20, 20);
+        private static final Color PENCIL = new Color(90, 90, 95);
+        private static final Color VISITED = new Color(210, 210, 205);
+
         private Maze maze;
         private OccupancyMap.CellState[][] known;
         private OccupancyMap occupancy;
@@ -251,11 +258,11 @@ public class Dashboard {
         private char heading = 'E';
 
         MazePanel() {
-            setPreferredSize(new Dimension(420, 420));
-            setBackground(new Color(24, 28, 36));
+            setPreferredSize(new Dimension(460, 460));
+            setBackground(PAPER);
             setBorder(BorderFactory.createTitledBorder(
-                    BorderFactory.createLineBorder(new Color(70, 80, 100)),
-                    "Maze"
+                    BorderFactory.createLineBorder(INK, 2),
+                    "Maze (paper style)"
             ));
         }
 
@@ -290,81 +297,118 @@ public class Dashboard {
 
             int cols = maze.getWidth();
             int rows = maze.getHeight();
-            int pad = 16;
+            int pad = 20;
             int size = Math.min((getWidth() - pad * 2) / cols, (getHeight() - pad * 2) / rows);
             int originX = (getWidth() - size * cols) / 2;
             int originY = (getHeight() - size * rows) / 2;
 
+            // Notebook paper fill behind the maze.
+            g2.setColor(PAPER);
+            g2.fillRect(originX - 8, originY - 8, size * cols + 16, size * rows + 16);
+
+            float wallStroke = Math.max(3.5f, size / 5.5f);
+            float thinStroke = Math.max(1.2f, size / 14f);
+
+            // 1) Soft fill for open corridors (and visited shading).
             for (int y = 0; y < rows; y++) {
                 for (int x = 0; x < cols; x++) {
+                    if (maze.isWall(x, y)) {
+                        continue;
+                    }
                     int px = originX + x * size;
                     int py = originY + y * size;
-
-                    // Bold, high-contrast walls so beginners can spot barriers instantly.
-                    if (maze.isWall(x, y)) {
-                        g2.setColor(new Color(18, 18, 22));
-                        g2.fillRect(px, py, size, size);
-                        // Brick-style hatch for extra wall identity.
-                        g2.setColor(new Color(70, 70, 78));
-                        int brick = Math.max(4, size / 4);
-                        for (int by = py; by < py + size; by += brick) {
-                            g2.drawLine(px, by, px + size - 1, by);
-                        }
-                        for (int bx = px; bx < px + size; bx += brick * 2) {
-                            g2.drawLine(bx, py, bx, py + size - 1);
-                        }
-                        g2.setColor(new Color(210, 210, 220));
-                        g2.setStroke(new java.awt.BasicStroke(Math.max(2f, size / 10f)));
-                        g2.drawRect(px + 1, py + 1, size - 3, size - 3);
-                    } else if (maze.isExit(x, y)) {
-                        g2.setColor(new Color(34, 140, 70));
-                        g2.fillRect(px, py, size, size);
-                        g2.setColor(new Color(180, 255, 200));
-                        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.max(10, size / 2)));
-                        g2.drawString("E", px + size / 3, py + (int) (size * 0.68));
+                    if (occupancy != null && occupancy.wasVisited(x, y)) {
+                        g2.setColor(VISITED);
                     } else {
-                        g2.setColor(new Color(235, 235, 230));
+                        g2.setColor(Color.WHITE);
+                    }
+                    g2.fillRect(px, py, size, size);
+
+                    if (maze.isExit(x, y)) {
+                        g2.setColor(new Color(230, 245, 230));
                         g2.fillRect(px, py, size, size);
+                        g2.setColor(INK);
+                        g2.setFont(new Font(Font.SERIF, Font.BOLD, Math.max(12, size / 2)));
+                        g2.drawString("E", px + size / 3, py + (int) (size * 0.68));
                     }
-
-                    // Explored overlay from ORION's map (never hide bold walls).
-                    if (!maze.isWall(x, y) && known != null && y < mapH && x < mapW) {
-                        OccupancyMap.CellState state = known[y][x];
-                        if (state == OccupancyMap.CellState.OPEN) {
-                            g2.setColor(new Color(70, 140, 220, 90));
-                            g2.fillRect(px, py, size, size);
-                        } else if (state == OccupancyMap.CellState.EXIT) {
-                            g2.setColor(new Color(80, 200, 120, 100));
-                            g2.fillRect(px, py, size, size);
+                    if (x == maze.getStartX() && y == maze.getStartY()
+                            && (occupancy == null || !occupancy.wasVisited(x, y) || (robotX == x && robotY == y))) {
+                        // Small "S" like a paper maze start mark (skip if robot is covering it later).
+                        if (!(robotX == x && robotY == y)) {
+                            g2.setColor(PENCIL);
+                            g2.setFont(new Font(Font.SERIF, Font.PLAIN, Math.max(10, size / 3)));
+                            g2.drawString("S", px + size / 3, py + (int) (size * 0.65));
                         }
-                    }
-
-                    if (!maze.isWall(x, y) && occupancy != null && occupancy.wasVisited(x, y)) {
-                        g2.setColor(new Color(240, 180, 40, 140));
-                        g2.fillOval(px + size / 3, py + size / 3, size / 3, size / 3);
-                    }
-
-                    if (!maze.isWall(x, y)) {
-                        g2.setColor(new Color(160, 160, 160));
-                        g2.setStroke(new java.awt.BasicStroke(1f));
-                        g2.drawRect(px, py, size, size);
                     }
                 }
             }
 
-            // Robot as a bright yellow "dot" with a small heading mark.
+            // 2) Ink walls: draw black lines on every edge of an open cell that faces a wall.
+            g2.setColor(INK);
+            g2.setStroke(new java.awt.BasicStroke(wallStroke, java.awt.BasicStroke.CAP_SQUARE, java.awt.BasicStroke.JOIN_MITER));
+            for (int y = 0; y < rows; y++) {
+                for (int x = 0; x < cols; x++) {
+                    if (maze.isWall(x, y)) {
+                        continue;
+                    }
+                    int px = originX + x * size;
+                    int py = originY + y * size;
+                    // North edge
+                    if (maze.isWall(x, y - 1)) {
+                        g2.drawLine(px, py, px + size, py);
+                    }
+                    // West edge
+                    if (maze.isWall(x - 1, y)) {
+                        g2.drawLine(px, py, px, py + size);
+                    }
+                    // South edge
+                    if (maze.isWall(x, y + 1)) {
+                        g2.drawLine(px, py + size, px + size, py + size);
+                    }
+                    // East edge
+                    if (maze.isWall(x + 1, y)) {
+                        g2.drawLine(px + size, py, px + size, py + size);
+                    }
+                }
+            }
+
+            // Outer notebook border around the whole maze.
+            g2.setStroke(new java.awt.BasicStroke(wallStroke + 1f));
+            g2.drawRect(originX, originY, size * cols, size * rows);
+
+            // Light pencil crumbs for explored open cells (not walls).
+            if (known != null) {
+                g2.setStroke(new java.awt.BasicStroke(thinStroke));
+                g2.setColor(new Color(120, 120, 130, 100));
+                for (int y = 0; y < rows; y++) {
+                    for (int x = 0; x < cols; x++) {
+                        if (maze.isWall(x, y)) {
+                            continue;
+                        }
+                        if (y < mapH && x < mapW && known[y][x] == OccupancyMap.CellState.OPEN) {
+                            int px = originX + x * size + size / 2;
+                            int py = originY + y * size + size / 2;
+                            int r = Math.max(2, size / 10);
+                            g2.drawOval(px - r, py - r, r * 2, r * 2);
+                        }
+                    }
+                }
+            }
+
+            // Robot: simple ink/pencil dot with a heading tick (like a mark on paper).
             int rx = originX + robotX * size;
             int ry = originY + robotY * size;
-            int inset = Math.max(4, size / 5);
-            g2.setColor(new Color(255, 220, 40));
-            g2.fillOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
-            g2.setColor(new Color(30, 30, 30));
-            g2.drawOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
+            int inset = Math.max(5, size / 4);
             int cx = rx + size / 2;
             int cy = ry + size / 2;
+            g2.setColor(new Color(220, 40, 40));
+            g2.fillOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
+            g2.setColor(INK);
+            g2.setStroke(new java.awt.BasicStroke(Math.max(1.5f, thinStroke)));
+            g2.drawOval(rx + inset, ry + inset, size - inset * 2, size - inset * 2);
             int nx = cx;
             int ny = cy;
-            int tip = Math.max(5, size / 4);
+            int tip = Math.max(6, size / 3);
             switch (heading) {
                 case 'N' -> ny = cy - tip;
                 case 'E' -> nx = cx + tip;
@@ -373,8 +417,8 @@ public class Dashboard {
                 default -> {
                 }
             }
-            g2.setColor(new Color(20, 20, 20));
-            g2.fillOval(nx - 3, ny - 3, 6, 6);
+            g2.setStroke(new java.awt.BasicStroke(Math.max(2f, thinStroke + 0.5f)));
+            g2.drawLine(cx, cy, nx, ny);
 
             g2.dispose();
         }

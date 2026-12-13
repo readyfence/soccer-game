@@ -4,14 +4,14 @@ import orion.maze.Maze;
 import orion.robot.Robot;
 
 /**
- * Prints the maze in the terminal with ORION as a simple moving dot 'o'.
+ * Prints a paper-style maze in the terminal.
  *
- * Example:
- *   #######
- *   #..o..#
- *   #.##..#
- *   #....E#
- *   #######
+ * Uses classic notebook characters:
+ *   #  wall (ink)
+ *   .  open path
+ *   S  start
+ *   E  exit
+ *   o  robot
  */
 public class TerminalDotView {
     private final boolean enabled;
@@ -28,15 +28,14 @@ public class TerminalDotView {
         if (!enabled) {
             return;
         }
-        // Live terminals: redraw in place. Logs/pipes: print each frame with a separator.
         if (System.console() != null) {
             System.out.print("\033[H\033[2J");
             System.out.flush();
         } else {
             System.out.println("---");
         }
-        System.out.println("ORION maze — episode " + episode + "  step " + step + "  action " + command);
-        System.out.println("Legend: # wall   . floor   E exit   o robot (the dot)");
+        System.out.println("ORION paper maze — episode " + episode + "  step " + step + "  action " + command);
+        System.out.println("Legend: # wall (ink)   . path   S start   E exit   o robot");
         System.out.println();
         for (int y = 0; y < maze.getHeight(); y++) {
             StringBuilder line = new StringBuilder();
@@ -45,11 +44,12 @@ public class TerminalDotView {
                     line.append('o');
                 } else if (maze.isExit(x, y)) {
                     line.append('E');
+                } else if (x == maze.getStartX() && y == maze.getStartY()) {
+                    line.append('S');
                 } else if (maze.isWall(x, y)) {
-                    // Bold block wall — easier to spot than '#'.
-                    line.append('█');
+                    line.append('#');
                 } else {
-                    line.append(' ');
+                    line.append('.');
                 }
             }
             System.out.println(line);
@@ -61,7 +61,6 @@ public class TerminalDotView {
         if (!enabled) {
             return;
         }
-        // MissionControl prints the official "ORION GOT THROUGH OK" update.
         if (!reachedExit) {
             System.out.println("Episode ended after " + steps + " steps (exit not reached).");
             System.out.println();
