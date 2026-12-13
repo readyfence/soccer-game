@@ -88,10 +88,21 @@ public class MissionControl {
                     world.getMaze().printToTerminal();
                     System.out.println();
                 } else if (curriculum.isComplete()) {
-                    dashboard.appendLog("Curriculum complete — hardest maze mastered!");
-                    dashboard.setStatus("Curriculum complete");
-                    System.out.println("[mission] Curriculum complete — hardest maze mastered!");
-                    break;
+                    // Keep running: do not stop early — keep drilling the hardest maze
+                    // for the remaining episodes so long test runs finish all episodes.
+                    if (episode == 1 || episode % 10 == 0) {
+                        dashboard.appendLog(
+                                "Hardest maze mastered — keep practicing "
+                                        + world.getLevel().getName()
+                                        + " (episode " + episode + ")"
+                        );
+                        System.out.println(
+                                "[mission] Hardest maze mastered — keep practicing "
+                                        + world.getLevel().getName()
+                                        + " through remaining episodes."
+                        );
+                    }
+                    dashboard.setStatus("Keep practicing " + world.getLevel().getName());
                 }
             }
         }
