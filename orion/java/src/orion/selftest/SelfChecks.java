@@ -70,6 +70,17 @@ public final class SelfChecks {
             }
             return advanced && c.getLevelIndex() == 1;
         });
+        check("curriculum resetToStart returns to level 1", () -> {
+            Curriculum c = Curriculum.defaultCurriculum();
+            int need = c.current().getMasteryStreakNeeded();
+            int limit = c.current().getMasteryStepLimit();
+            for (int i = 0; i < need; i++) {
+                c.recordEpisode(true, Math.max(1, limit - 1));
+            }
+            c.resetToStart();
+            return c.getLevelIndex() == 0 && c.getStreak() == 0
+                    && c.current().getName().equals("level1-open");
+        });
         check("all curriculum mazes parse", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
                 Maze m = level.getMaze();

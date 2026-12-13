@@ -15,6 +15,7 @@ import orion.navigation.BrainClient;
  *   --host 127.0.0.1
  *   --port 8765
  *   --episodes 80
+ *   --forever             keep running episodes until Stop (ignores --episodes)
  *   --delay 40
  *   --max-steps 250
  *   --curriculum          (default) advance to harder mazes after mastery
@@ -36,6 +37,7 @@ public final class Main {
         boolean headlessArg = false;
         boolean terminalArg = false;
         boolean curriculumArg = true;
+        boolean foreverArg = false;
         String mazeNameArg = "curriculum";
 
         for (int i = 0; i < args.length; i++) {
@@ -43,6 +45,7 @@ public final class Main {
                 case "--host" -> hostArg = args[++i];
                 case "--port" -> portArg = Integer.parseInt(args[++i]);
                 case "--episodes" -> episodesArg = Integer.parseInt(args[++i]);
+                case "--forever" -> foreverArg = true;
                 case "--delay" -> delayMsArg = Integer.parseInt(args[++i]);
                 case "--max-steps" -> maxStepsArg = Integer.parseInt(args[++i]);
                 case "--maze" -> {
@@ -55,6 +58,9 @@ public final class Main {
                 case "--headless" -> headlessArg = true;
                 default -> System.out.println("Unknown arg: " + args[i]);
             }
+        }
+        if (foreverArg) {
+            episodesArg = 0; // MissionControl: <= 0 means forever
         }
 
         final String host = hostArg;

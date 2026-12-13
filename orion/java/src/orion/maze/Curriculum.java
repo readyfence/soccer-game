@@ -51,6 +51,12 @@ public class Curriculum {
         return levelIndex >= levels.length - 1 && streak >= current().getMasteryStreakNeeded();
     }
 
+    /** Start the ladder over from level 1 (used for continuous forever training). */
+    public void resetToStart() {
+        levelIndex = 0;
+        streak = 0;
+    }
+
     /**
      * Record the result of one episode.
      *

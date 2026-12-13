@@ -54,7 +54,8 @@ Optional flags for Java:
 java -cp out orion.Main --curriculum --terminal --episodes 80 --delay 40
 ```
 
-- `--curriculum` — start on a tiny maze and only level up **after ORION reaches the exit** enough times (default). Ladder: open → spur → bends → branches → traps → labyrinth (dead ends and wrong turns get worse each level).
+- `--curriculum` — start on a tiny maze and only level up **after ORION reaches the exit** enough times (default). Ladder: open → spur → bends → branches → traps → labyrinth (dead ends and wrong turns get worse each level). When the hardest maze is mastered, the ladder restarts so training can keep going.
+- `--forever` — keep running episodes until you hit Stop (does not quit after `--episodes`).
 - `--maze level1` … `--maze level6` / `easy` / `hard` — stay on one maze (`--no-curriculum`).
 - `--terminal` — animate ORION as a moving `o` dot; `S` = START, `E` = EXIT.
 - `--headless` — skip the Swing window (also enables the terminal dot view).

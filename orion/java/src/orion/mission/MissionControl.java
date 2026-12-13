@@ -55,10 +55,22 @@ public class MissionControl {
         running = false;
     }
 
+    /**
+     * Run training episodes.
+     *
+     * @param episodeCount how many episodes to run; use {@code <= 0} for forever
+     *                     (until {@link #stop()} is called)
+     */
     public void runEpisodes(int episodeCount) throws Exception {
         running = true;
+        boolean forever = episodeCount <= 0;
         dashboard.setLevelInfo(world.getLevel().getName(), curriculum != null ? curriculum.statusLine() : "");
-        for (int episode = 1; episode <= episodeCount && running; episode++) {
+        if (forever) {
+            System.out.println("[mission] Forever mode — will keep running until Stop.");
+            dashboard.appendLog("Forever mode — keeps running until Stop");
+            dashboard.setStatus("Running forever");
+        }
+        for (int episode = 1; running && (forever || episode <= episodeCount); episode++) {
             EpisodeResult result = runOneEpisode(episode);
             if (result.reachedExit) {
                 String clearMsg = "ORION GOT THROUGH OK — episode " + episode
@@ -88,22 +100,24 @@ public class MissionControl {
                     world.getMaze().printToTerminal();
                     System.out.println();
                 } else if (curriculum.isComplete()) {
-                    // Keep running: do not stop early — keep drilling the hardest maze
-                    // for the remaining episodes so long test runs finish all episodes.
-                    if (episode == 1 || episode % 10 == 0) {
-                        dashboard.appendLog(
-                                "Hardest maze mastered — keep practicing "
-                                        + world.getLevel().getName()
-                                        + " (episode " + episode + ")"
-                        );
-                        System.out.println(
-                                "[mission] Hardest maze mastered — keep practicing "
-                                        + world.getLevel().getName()
-                                        + " through remaining episodes."
-                        );
-                    }
-                    dashboard.setStatus("Keep practicing " + world.getLevel().getName());
+                    // Restart the ladder so continuous / forever runs never idle-stop.
+                    curriculum.resetToStart();
+                    world.load(curriculum.current());
+                    dashboard.appendLog("Hardest maze mastered — restarting ladder at "
+                            + world.getLevel().getName());
+                    dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());
+                    dashboard.setStatus("Restarting ladder");
+                    System.out.println(
+                            "[mission] Hardest maze mastered — restarting curriculum at "
+                                    + world.getLevel().getName()
+                    );
+                    System.out.println("[mission] " + curriculum.statusLine());
+                    world.getMaze().printToTerminal();
+                    System.out.println();
                 }
+            }
+            if (forever && episode % 50 == 0) {
+                System.out.println("[mission] Still running — episode " + episode + " (forever mode)");
             }
         }
         if (running) {
