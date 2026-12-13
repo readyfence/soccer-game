@@ -5,6 +5,9 @@ import java.util.Map;
 
 import orion.dashboard.Dashboard;
 import orion.dashboard.TerminalDotView;
+import java.util.Optional;
+
+import orion.hardware.CameraDriver;
 import orion.hardware.DistanceSensorDriver;
 import orion.maze.Curriculum;
 import orion.maze.Maze;
@@ -195,6 +198,11 @@ public class MissionControl {
             int ry = world.getRobot().getY();
             boolean atExit = world.getMaze().isExit(rx, ry);
             boolean onTrap = world.getMaze().isTrap(rx, ry);
+            Optional<CameraDriver.LandmarkPhoto> photo = world.getCamera().look();
+            String landmarkId = photo.map(CameraDriver.LandmarkPhoto::id).orElse(null);
+            String landmarkSig = photo.map(CameraDriver.LandmarkPhoto::signature).orElse(null);
+            String landmarkSymbol = photo.map(CameraDriver.LandmarkPhoto::symbol).orElse(null);
+            String landmarkColor = photo.map(CameraDriver.LandmarkPhoto::color).orElse(null);
 
             BrainClient.BrainReply reply = brain.sendObservation(
                     rx, ry, world.getRobot().getHeading(),
@@ -202,14 +210,16 @@ public class MissionControl {
                     atExit, bumped, step,
                     levelName, levelIndex,
                     world.getMaze().getExitX(), world.getMaze().getExitY(),
-                    maxSteps, onTrap, shortest
+                    maxSteps, onTrap, shortest,
+                    landmarkId, landmarkSig, landmarkSymbol, landmarkColor
             );
             String command = reply.command == null ? "STOP" : reply.command.toUpperCase();
             if (reply.done || "STOP".equals(command)) {
                 reachedExit = world.getMaze().isExit(rx, ry);
                 finishedSteps = step;
                 if (reachedExit) {
-                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits);
+                    int deadEnds = Math.max(0, reply.deadEndReentries);
+                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits, deadEnds);
                 }
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, reply.totalReward, command,
@@ -273,6 +283,7 @@ public class MissionControl {
                 boolean exitTrap = world.getMaze().isTrap(
                         world.getRobot().getX(), world.getRobot().getY()
                 );
+                Optional<CameraDriver.LandmarkPhoto> exitPhoto = world.getCamera().look();
                 BrainClient.BrainReply finalReply = brain.sendObservation(
                         world.getRobot().getX(),
                         world.getRobot().getY(),
@@ -289,7 +300,11 @@ public class MissionControl {
                         world.getMaze().getExitY(),
                         maxSteps,
                         exitTrap,
-                        shortest
+                        shortest,
+                        exitPhoto.map(CameraDriver.LandmarkPhoto::id).orElse(null),
+                        exitPhoto.map(CameraDriver.LandmarkPhoto::signature).orElse(null),
+                        exitPhoto.map(CameraDriver.LandmarkPhoto::symbol).orElse(null),
+                        exitPhoto.map(CameraDriver.LandmarkPhoto::color).orElse(null)
                 );
                 if (finalReply.wastedRevisits > 0) {
                     wastedRevisits = finalReply.wastedRevisits;
@@ -297,6 +312,7 @@ public class MissionControl {
                 if (finalReply.trapHits > 0) {
                     trapHits = finalReply.trapHits;
                 }
+                int deadEndReentries = Math.max(0, finalReply.deadEndReentries);
                 reachedExit = true;
                 finishedSteps = step;
                 if (finalReply.schoolScore >= 0 && finalReply.gradeBase >= 0) {
@@ -304,13 +320,16 @@ public class MissionControl {
                             finalReply.gradeBase,
                             finalReply.gradeRevisit,
                             finalReply.gradeTraps,
+                            finalReply.gradeDeadEnd,
                             finalReply.schoolScore,
                             finishedSteps,
                             shortest,
                             wastedRevisits
                     );
                 } else {
-                    grade = RunGrade.grade(finishedSteps, shortest, wastedRevisits, trapHits);
+                    grade = RunGrade.grade(
+                            finishedSteps, shortest, wastedRevisits, trapHits, deadEndReentries
+                    );
                 }
                 dashboard.refresh(
                         world.getMaze(), world.getRobot(), world.getMap(), step, finalReply.totalReward, "STOP",

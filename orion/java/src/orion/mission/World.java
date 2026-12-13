@@ -1,5 +1,6 @@
 package orion.mission;
 
+import orion.hardware.CameraDriver;
 import orion.hardware.DistanceSensorDriver;
 import orion.hardware.HardwareFactory;
 import orion.hardware.MotorDriver;
@@ -11,8 +12,8 @@ import orion.robot.Robot;
 /**
  * Everything that changes when the curriculum advances to a harder maze.
  *
- * Motors and sensors go through {@link MotorDriver} / {@link DistanceSensorDriver}
- * so a simulated or real hardware driver can be swapped without touching the mission loop.
+ * Motors, sensors, and camera go through hardware-boundary interfaces
+ * so a simulated or real driver can be swapped without touching the mission loop.
  */
 public class World {
     private final HardwareFactory.Mode hardwareMode;
@@ -21,6 +22,7 @@ public class World {
     private Robot robot;
     private MotorDriver motors;
     private DistanceSensorDriver sensors;
+    private CameraDriver camera;
     private OccupancyMap map;
 
     public World(MazeLevel level) {
@@ -38,6 +40,7 @@ public class World {
         this.robot = new Robot(maze.getStartX(), maze.getStartY(), 'E');
         this.motors = HardwareFactory.createMotors(hardwareMode, maze, robot);
         this.sensors = HardwareFactory.createSensors(hardwareMode, maze, robot);
+        this.camera = HardwareFactory.createCamera(hardwareMode, maze, robot);
         this.map = new OccupancyMap(maze.getWidth(), maze.getHeight());
     }
 
@@ -63,6 +66,10 @@ public class World {
 
     public DistanceSensorDriver getSensors() {
         return sensors;
+    }
+
+    public CameraDriver getCamera() {
+        return camera;
     }
 
     public OccupancyMap getMap() {

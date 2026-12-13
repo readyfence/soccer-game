@@ -1,5 +1,11 @@
 package orion.maze;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * The maze is a grid of cells.
  *
@@ -8,6 +14,9 @@ package orion.maze;
  *   .  open floor
  *   S  start position
  *   E  exit (goal)
+ *   T  pit (walkable hazard)
+ *
+ * Landmarks are an overlay (not a grid letter) photographed by the camera.
  *
  * Rows go top → bottom (y increases downward on screen).
  * Columns go left → right (x increases to the right).
@@ -27,6 +36,7 @@ public class Maze {
     private final int startY;
     private final int exitX;
     private final int exitY;
+    private final Map<Long, Landmark> landmarks = new HashMap<>();
 
     public Maze(String[] rows) {
         if (rows == null || rows.length == 0) {
@@ -69,6 +79,37 @@ public class Maze {
         this.startY = sy;
         this.exitX = ex;
         this.exitY = ey;
+
+        // Distinctive markers for the camera (junctions + corridors).
+        LandmarkPlacer.place(this);
+    }
+
+    public void setLandmarks(List<Landmark> marks) {
+        landmarks.clear();
+        if (marks == null) {
+            return;
+        }
+        for (Landmark mark : marks) {
+            landmarks.put(cellKey(mark.x, mark.y), mark);
+        }
+    }
+
+    public Landmark getLandmark(int x, int y) {
+        return landmarks.get(cellKey(x, y));
+    }
+
+    public List<Landmark> allLandmarks() {
+        List<Landmark> list = new ArrayList<>(landmarks.values());
+        list.sort((a, b) -> a.id.compareTo(b.id));
+        return Collections.unmodifiableList(list);
+    }
+
+    public int landmarkCount() {
+        return landmarks.size();
+    }
+
+    private static long cellKey(int x, int y) {
+        return (((long) x) << 32) ^ (y & 0xffffffffL);
     }
 
     /**

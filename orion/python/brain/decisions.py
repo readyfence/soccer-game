@@ -6,6 +6,8 @@ Builds a compact state key and chooses an action.
 Memory rules:
   - Never walk onto a cell already visited unless backtracking out of a dead end.
   - Never walk onto a remembered pit (learned only after a hit — no foresight).
+  - If the camera recognizes a landmark already tagged as leading to a dead end,
+    do not FORWARD deeper into it (turn / backtrack instead).
   - Backtracking is only allowed when the current cell is a dead end
     (no open unvisited / non-trap options left).
 """
@@ -109,12 +111,24 @@ def suggest_actions(
         if memory is not None:
             memory.mark_dead_end(x, y)
 
+    # Camera recognition: standing on a known dead-end landmark → don't go deeper.
+    landmark_sig = observation.get("landmark_signature") or observation.get("landmark_sig")
+    at_dead_end_landmark = bool(
+        memory is not None and memory.is_dead_end_landmark(str(landmark_sig) if landmark_sig else None)
+    )
+
     if "FORWARD" in actions:
         ahead = (nx, ny)
         # Never step into a remembered pit — turn and route around it.
         # (ORION does not see pits ahead of time; only memory after a hit.)
         if ahead in known_traps:
             actions = [a for a in actions if a != "FORWARD"]
+
+        if at_dead_end_landmark and "FORWARD" in actions:
+            prev = memory.previous_cell() if memory is not None else None
+            # Only allow FORWARD when it is true backtracking out of the spur.
+            if prev is None or ahead != prev:
+                actions = [a for a in actions if a != "FORWARD"]
 
         if avoid_revisits and "FORWARD" in actions and ahead in visited_set:
             # Only allow revisit when backtracking out of a dead end.
@@ -161,6 +175,13 @@ def maybe_mark_dead_end(observation: dict, memory: Memory) -> None:
     ]
     if not useful:
         memory.mark_dead_end(x, y)
+        # Tag camera landmark so recognition can avoid this spur later.
+        sig = observation.get("landmark_signature") or observation.get("landmark_sig")
+        if sig:
+            memory.dead_end_landmark_sigs.add(str(sig))
+            entry = memory.landmark_album.get(str(sig))
+            if entry is not None:
+                entry.dead_end = True
 
 
 def decide(

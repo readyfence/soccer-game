@@ -115,26 +115,66 @@ public class BrainClient implements AutoCloseable {
             boolean onTrap,
             int shortest
     ) throws IOException {
-        String json = "{"
-                + "\"type\":\"observation\","
-                + "\"x\":" + x + ","
-                + "\"y\":" + y + ","
-                + "\"heading\":\"" + heading + "\","
-                + "\"front\":" + front + ","
-                + "\"left\":" + left + ","
-                + "\"right\":" + right + ","
-                + "\"at_exit\":" + atExit + ","
-                + "\"bumped\":" + bumped + ","
-                + "\"on_trap\":" + onTrap + ","
-                + "\"step\":" + step + ","
-                + "\"level\":\"" + escape(levelName) + "\","
-                + "\"level_index\":" + levelIndex + ","
-                + "\"exit_x\":" + exitX + ","
-                + "\"exit_y\":" + exitY + ","
-                + "\"max_steps\":" + maxSteps + ","
-                + "\"shortest\":" + shortest
-                + "}";
-        return request(json);
+        return sendObservation(
+                x, y, heading, front, left, right, atExit, bumped, step,
+                levelName, levelIndex, exitX, exitY, maxSteps, onTrap, shortest,
+                null, null, null, null
+        );
+    }
+
+    public BrainReply sendObservation(
+            int x,
+            int y,
+            char heading,
+            int front,
+            int left,
+            int right,
+            boolean atExit,
+            boolean bumped,
+            int step,
+            String levelName,
+            int levelIndex,
+            int exitX,
+            int exitY,
+            int maxSteps,
+            boolean onTrap,
+            int shortest,
+            String landmarkId,
+            String landmarkSignature,
+            String landmarkSymbol,
+            String landmarkColor
+    ) throws IOException {
+        StringBuilder json = new StringBuilder(512);
+        json.append('{');
+        json.append("\"type\":\"observation\",");
+        json.append("\"x\":").append(x).append(',');
+        json.append("\"y\":").append(y).append(',');
+        json.append("\"heading\":\"").append(heading).append("\",");
+        json.append("\"front\":").append(front).append(',');
+        json.append("\"left\":").append(left).append(',');
+        json.append("\"right\":").append(right).append(',');
+        json.append("\"at_exit\":").append(atExit).append(',');
+        json.append("\"bumped\":").append(bumped).append(',');
+        json.append("\"on_trap\":").append(onTrap).append(',');
+        json.append("\"step\":").append(step).append(',');
+        json.append("\"level\":\"").append(escape(levelName)).append("\",");
+        json.append("\"level_index\":").append(levelIndex).append(',');
+        json.append("\"exit_x\":").append(exitX).append(',');
+        json.append("\"exit_y\":").append(exitY).append(',');
+        json.append("\"max_steps\":").append(maxSteps).append(',');
+        json.append("\"shortest\":").append(shortest);
+        if (landmarkSignature != null && !landmarkSignature.isBlank()) {
+            json.append(',');
+            json.append("\"landmark_id\":\"").append(escape(landmarkId == null ? "" : landmarkId)).append("\",");
+            json.append("\"landmark_signature\":\"").append(escape(landmarkSignature)).append("\",");
+            json.append("\"landmark_symbol\":\"").append(escape(landmarkSymbol == null ? "" : landmarkSymbol)).append("\",");
+            json.append("\"landmark_color\":\"").append(escape(landmarkColor == null ? "" : landmarkColor)).append('"');
+            json.append(",\"has_landmark\":true");
+        } else {
+            json.append(",\"has_landmark\":false");
+        }
+        json.append('}');
+        return request(json.toString());
     }
 
     public BrainReply sendReset(int episode) throws IOException {
@@ -239,8 +279,10 @@ public class BrainClient implements AutoCloseable {
         public final int gradeBase;
         public final int gradeRevisit;
         public final int gradeTraps;
+        public final int gradeDeadEnd;
         public final int wastedRevisits;
         public final int trapHits;
+        public final int deadEndReentries;
 
         public BrainReply(
                 String type,
@@ -259,8 +301,10 @@ public class BrainClient implements AutoCloseable {
                 int gradeBase,
                 int gradeRevisit,
                 int gradeTraps,
+                int gradeDeadEnd,
                 int wastedRevisits,
-                int trapHits
+                int trapHits,
+                int deadEndReentries
         ) {
             this.type = type;
             this.command = command;
@@ -278,8 +322,10 @@ public class BrainClient implements AutoCloseable {
             this.gradeBase = gradeBase;
             this.gradeRevisit = gradeRevisit;
             this.gradeTraps = gradeTraps;
+            this.gradeDeadEnd = gradeDeadEnd;
             this.wastedRevisits = wastedRevisits;
             this.trapHits = trapHits;
+            this.deadEndReentries = deadEndReentries;
         }
 
         public static BrainReply parse(String json) {
@@ -296,16 +342,18 @@ public class BrainClient implements AutoCloseable {
             double lifetimeReward = extractDouble(json, "lifetime_reward", 0.0);
             int completions = (int) extractDouble(json, "completions", 0.0);
             int schoolScore = (int) extractDouble(json, "school_score", -1.0);
-            // Nested grade object: "grade":{"base":..,"revisit_penalty":..,"trap_hits":..}
             int gradeBase = (int) extractNestedDouble(json, "grade", "base", -1.0);
             int gradeRevisit = (int) extractNestedDouble(json, "grade", "revisit_penalty", 0.0);
             int gradeTraps = (int) extractNestedDouble(json, "grade", "trap_hits", 0.0);
+            int gradeDeadEnd = (int) extractNestedDouble(json, "grade", "dead_end_reentries", 0.0);
             int wastedRevisits = (int) extractDouble(json, "wasted_revisits", 0.0);
             int trapHits = (int) extractDouble(json, "trap_hits", 0.0);
+            int deadEndReentries = (int) extractDouble(json, "dead_end_reentries", 0.0);
             return new BrainReply(
                     type, command, reward, totalReward, done, message,
                     epsilon, qStates, updates, learning, lifetimeReward, completions,
-                    schoolScore, gradeBase, gradeRevisit, gradeTraps, wastedRevisits, trapHits
+                    schoolScore, gradeBase, gradeRevisit, gradeTraps, gradeDeadEnd,
+                    wastedRevisits, trapHits, deadEndReentries
             );
         }
 
