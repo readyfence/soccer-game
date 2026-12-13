@@ -87,12 +87,22 @@ try things, remember which actions led to better rewards, slowly prefer those ac
 
 More detail: [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md).
 
-## Step 6 — Mission control
+## Step 6 — Camera landmarks
+
+Landmarks (★ ● ▲ …) sit on top of the maze letters (they are **not** walls). `CameraDriver` photographs one only when ORION stands on that cell. The brain stores photos in an album and tags landmarks that led into a dead end.
+
+Vacuum/items were removed (`v5-no-items`). `VacuumDriver` remains in the hardware boundary but is unused. School grade:
+
+- pits −10 each
+- wasted revisits and dead-end re-entries still penalize
+- no vacuum +10/−5 scoring
+
+## Step 7 — Mission control
 
 `MissionControl` is the loop:
 
 1. Reset robot to `S`
-2. Sense
+2. Sense (+ camera photo)
 3. Ask the brain
 4. Move
 5. Update the map / UI

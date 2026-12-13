@@ -4,6 +4,7 @@ import orion.hardware.CameraDriver;
 import orion.hardware.DistanceSensorDriver;
 import orion.hardware.HardwareFactory;
 import orion.hardware.MotorDriver;
+import orion.hardware.VacuumDriver;
 import orion.mapping.OccupancyMap;
 import orion.maze.Maze;
 import orion.maze.MazeLevel;
@@ -12,7 +13,7 @@ import orion.robot.Robot;
 /**
  * Everything that changes when the curriculum advances to a harder maze.
  *
- * Motors, sensors, and camera go through hardware-boundary interfaces
+ * Motors, sensors, camera, and vacuum go through hardware-boundary interfaces
  * so a simulated or real driver can be swapped without touching the mission loop.
  */
 public class World {
@@ -23,6 +24,7 @@ public class World {
     private MotorDriver motors;
     private DistanceSensorDriver sensors;
     private CameraDriver camera;
+    private VacuumDriver vacuum;
     private OccupancyMap map;
 
     public World(MazeLevel level) {
@@ -41,6 +43,7 @@ public class World {
         this.motors = HardwareFactory.createMotors(hardwareMode, maze, robot);
         this.sensors = HardwareFactory.createSensors(hardwareMode, maze, robot);
         this.camera = HardwareFactory.createCamera(hardwareMode, maze, robot);
+        this.vacuum = HardwareFactory.createVacuum(hardwareMode, maze, robot);
         this.map = new OccupancyMap(maze.getWidth(), maze.getHeight());
     }
 
@@ -72,6 +75,10 @@ public class World {
         return camera;
     }
 
+    public VacuumDriver getVacuum() {
+        return vacuum;
+    }
+
     public OccupancyMap getMap() {
         return map;
     }
@@ -79,5 +86,8 @@ public class World {
     public void resetRobotToStart() {
         robot.setPosition(maze.getStartX(), maze.getStartY());
         robot.setHeading('E');
+        if (vacuum != null) {
+            vacuum.resetEpisode();
+        }
     }
 }

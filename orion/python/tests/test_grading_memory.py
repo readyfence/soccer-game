@@ -31,6 +31,23 @@ class GradingTests(unittest.TestCase):
         self.assertLess(g.base, 100)
         self.assertEqual(g.score, g.base)
 
+    def test_items_ignored_in_v5(self) -> None:
+        # v5-no-items: leftover item kwargs must not change the score.
+        clean = grade_clear(
+            steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
+            items_collected=3, items_total=3,
+        )
+        self.assertEqual(clean.item_bonus, 0)
+        self.assertEqual(clean.item_miss_penalty, 0)
+        self.assertEqual(clean.score, 100)
+        missed = grade_clear(
+            steps=12, shortest=12, wasted_revisits=0, trap_hits=0,
+            items_collected=1, items_total=3,
+        )
+        self.assertEqual(missed.item_bonus, 0)
+        self.assertEqual(missed.item_miss_penalty, 0)
+        self.assertEqual(missed.score, 100)
+
 
 class TrapRewardTests(unittest.TestCase):
     def test_trap_penalty_in_rl(self) -> None:
@@ -182,6 +199,27 @@ class LandmarkCameraTests(unittest.TestCase):
         self.assertIn("sig-keep", mem.landmark_album)
         mem.clear_landmarks()
         self.assertEqual(len(mem.landmark_album), 0)
+
+
+
+
+class ExitSeekTests(unittest.TestCase):
+    def test_exit_seek_after_explore(self) -> None:
+        from brain.decisions import prefer_exit_action, decide
+        from brain.q_learning import QLearningAgent
+
+        mem = Memory()
+        for cell in ((1, 1), (2, 1), (3, 1), (4, 1), (5, 1)):
+            mem.mark_visited(*cell)
+        obs = {
+            "x": 1, "y": 1, "heading": "E", "front": 4, "left": 0, "right": 2,
+            "items_remaining": 0, "exit_x": 5, "exit_y": 4, "level": "level2-spur",
+        }
+        actions = suggest_actions(obs, memory=mem, avoid_revisits=True)
+        self.assertIn("FORWARD", actions)
+        self.assertEqual(prefer_exit_action(obs, actions, mem), "FORWARD")
+        agent = QLearningAgent(epsilon=0.1)
+        self.assertEqual(decide(agent, obs, memory=mem), "FORWARD")
 
 
 if __name__ == "__main__":

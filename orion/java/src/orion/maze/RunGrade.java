@@ -4,8 +4,9 @@ package orion.maze;
  * Honest school grade for one clear attempt.
  *
  * {@code 100} is hard: needs a shortest-path clear with no wasted revisits,
- * no pits, and no dead-end re-entries after the camera already warned us.
+ * no pits, and no dead-end re-entries.
  * Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
+ * Grading era {@code v5-no-items}: vacuum/items scoring removed.
  */
 public final class RunGrade {
     public final int base;
@@ -14,6 +15,11 @@ public final class RunGrade {
     public final int trapPenalty;
     public final int deadEndReentries;
     public final int deadEndPenalty;
+    /** Always 0 in v5-no-items (fields kept for JSON compatibility). */
+    public final int itemsCollected;
+    public final int itemsTotal;
+    public final int itemBonus;
+    public final int itemMissPenalty;
     public final int score;
     public final int steps;
     public final int shortest;
@@ -47,10 +53,44 @@ public final class RunGrade {
         this.trapPenalty = this.trapHits * 10;
         this.deadEndReentries = Math.max(0, deadEndReentries);
         this.deadEndPenalty = Math.min(25, this.deadEndReentries * 5);
+        this.itemsCollected = 0;
+        this.itemsTotal = 0;
+        this.itemBonus = 0;
+        this.itemMissPenalty = 0;
         this.steps = Math.max(0, steps);
         this.shortest = Math.max(1, shortest);
         this.wastedRevisits = Math.max(0, wastedRevisits);
         this.score = clamp(score, 0, 100);
+    }
+
+    /** Items args ignored in v5-no-items (kept for call-site compatibility). */
+    @Deprecated
+    public RunGrade(
+            int base,
+            int revisitPenalty,
+            int trapHits,
+            int deadEndReentries,
+            int itemsCollected,
+            int itemsTotal,
+            int score,
+            int steps,
+            int shortest,
+            int wastedRevisits
+    ) {
+        this(base, revisitPenalty, trapHits, deadEndReentries, score, steps, shortest, wastedRevisits);
+    }
+
+    public static RunGrade grade(
+            int steps,
+            int shortest,
+            int wastedRevisits,
+            int trapHits,
+            int deadEndReentries,
+            int itemsCollected,
+            int itemsTotal
+    ) {
+        // itemsCollected/itemsTotal ignored (v5-no-items).
+        return grade(steps, shortest, wastedRevisits, trapHits, deadEndReentries);
     }
 
     public static RunGrade grade(
@@ -70,7 +110,7 @@ public final class RunGrade {
         int revisitPenalty = Math.min(40, Math.max(0, wastedRevisits) * 3);
         int trapPenalty = Math.max(0, trapHits) * 10;
         int deadPenalty = Math.min(25, Math.max(0, deadEndReentries) * 5);
-        int score = Math.max(0, base - revisitPenalty - trapPenalty - deadPenalty);
+        int score = Math.max(0, Math.min(100, base - revisitPenalty - trapPenalty - deadPenalty));
         return new RunGrade(
                 base, revisitPenalty, trapHits, deadEndReentries,
                 score, safeSteps, safeShortest, wastedRevisits

@@ -17,6 +17,7 @@ import java.util.Map;
  *   T  pit (walkable hazard)
  *
  * Landmarks are an overlay (not a grid letter) photographed by the camera.
+ * Vacuum/debris overlay exists in code but is unused (v5-no-items).
  *
  * Rows go top → bottom (y increases downward on screen).
  * Columns go left → right (x increases to the right).
@@ -37,6 +38,7 @@ public class Maze {
     private final int exitX;
     private final int exitY;
     private final Map<Long, Landmark> landmarks = new HashMap<>();
+    private final Map<Long, DebrisItem> debris = new HashMap<>();
 
     public Maze(String[] rows) {
         if (rows == null || rows.length == 0) {
@@ -82,6 +84,8 @@ public class Maze {
 
         // Distinctive markers for the camera (junctions + corridors).
         LandmarkPlacer.place(this);
+        // Vacuum/items removed (v5-no-items). VacuumDriver remains unused.
+        // DebrisPlacer.place(this);
     }
 
     public void setLandmarks(List<Landmark> marks) {
@@ -106,6 +110,60 @@ public class Maze {
 
     public int landmarkCount() {
         return landmarks.size();
+    }
+
+    public void setDebris(List<DebrisItem> items) {
+        debris.clear();
+        if (items == null) {
+            return;
+        }
+        for (DebrisItem item : items) {
+            // Never store debris on pits — placer should already skip them.
+            if (isTrap(item.x, item.y)) {
+                continue;
+            }
+            debris.put(cellKey(item.x, item.y), item);
+        }
+    }
+
+    public DebrisItem getDebris(int x, int y) {
+        return debris.get(cellKey(x, y));
+    }
+
+    public List<DebrisItem> allDebris() {
+        List<DebrisItem> list = new ArrayList<>(debris.values());
+        list.sort((a, b) -> a.id.compareTo(b.id));
+        return Collections.unmodifiableList(list);
+    }
+
+    public int debrisCount() {
+        return debris.size();
+    }
+
+    public int debrisRemainingCount() {
+        int n = 0;
+        for (DebrisItem item : debris.values()) {
+            if (!item.isCollected()) {
+                n += 1;
+            }
+        }
+        return n;
+    }
+
+    public void resetDebrisCollected() {
+        for (DebrisItem item : debris.values()) {
+            item.resetCollected();
+        }
+    }
+
+    /** True when no debris sits on a pit cell (invariant). */
+    public boolean debrisNeverOnPits() {
+        for (DebrisItem item : debris.values()) {
+            if (isTrap(item.x, item.y)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static long cellKey(int x, int y) {

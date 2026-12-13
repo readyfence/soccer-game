@@ -112,11 +112,20 @@ public final class LiveMazeSnapshot {
             json.append("\"trap_penalty\":").append(grade.trapPenalty).append(',');
             json.append("\"dead_end_reentries\":").append(grade.deadEndReentries).append(',');
             json.append("\"dead_end_penalty\":").append(grade.deadEndPenalty).append(',');
+            json.append("\"items_collected\":").append(grade.itemsCollected).append(',');
+            json.append("\"items_total\":").append(grade.itemsTotal).append(',');
+            json.append("\"item_bonus\":").append(grade.itemBonus).append(',');
+            json.append("\"item_miss_penalty\":").append(grade.itemMissPenalty).append(',');
             json.append("\"steps\":").append(grade.steps).append(',');
             json.append("\"shortest\":").append(grade.shortest).append(',');
             json.append("\"wasted_revisits\":").append(grade.wastedRevisits);
             json.append("},");
         }
+
+        // v5-no-items: never emit debris overlays (VacuumDriver unused).
+        json.append("\"items\":[],");
+        json.append("\"items_collected\":0,");
+        json.append("\"items_total\":0,");
 
         json.append("\"landmarks\":[");
         boolean firstLandmark = true;

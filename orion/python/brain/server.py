@@ -1,5 +1,5 @@
 """
-ORION decision server — Q-learning brain with memory, traps, and honest grading.
+ORION decision server — Q-learning brain with memory, traps, landmarks, and honest grading (v5-no-items).
 
 Protocol: one JSON object per line (see BrainClient on the Java side).
 """
@@ -80,7 +80,7 @@ class BrainSession:
                 wasted_revisits=self.memory.wasted_revisits,
                 trap_hits=self.memory.trap_hits,
                 dead_end_reentries=self.memory.dead_end_reentries,
-            )
+                            )
             self.last_grade = grade
         result = {
             "episode": self.memory.episode,
@@ -124,6 +124,7 @@ class BrainSession:
             self.fail_streak = 0
             self.memory.clear_traps()
             self.memory.clear_landmarks()
+            self.memory.clear_debris()
             self.memory.write_album_file()
             print(
                 f"[brain] Level/layout changed {self.current_level}/{self.current_seed} → {level}/{seed}; "
@@ -213,10 +214,14 @@ class BrainSession:
                 )
                 self.memory.write_album_file()
 
+        # v5-no-items: ignore any leftover items fields from Java observations.
+        self.memory.clear_debris()
+
         if self.tracker.best_distance is None and exit_x_i is not None and exit_y_i is not None:
             self.tracker.best_distance = manhattan(x, y, exit_x_i, exit_y_i)
 
         state = make_state(message)
+        # v5-no-items: exit finishes immediately (no vacuum chore).
         done = at_exit
         reward = 0.0
         breakdown = None
@@ -267,6 +272,9 @@ class BrainSession:
                 memory=self.memory,
                 avoid_revisits=True,
             )
+            # If still on the exit with crumbs left, never STOP — keep chore-hunting.
+            if at_exit and want_chores and command == "STOP":
+                command = "TURN_LEFT"
             self.last_state = state
             self.last_action = command
             self.last_x = x
@@ -293,6 +301,9 @@ class BrainSession:
             "dead_ends": len(self.memory.dead_ends),
             "dead_end_reentries": self.memory.dead_end_reentries,
             "landmark_album": self.memory.album_list(),
+            "items_collected": self.memory.items_collected,
+            "items_total": self.memory.items_total,
+            "debris_map": self.memory.debris_list(),
         }
         if breakdown is not None:
             reply["breakdown"] = breakdown.as_dict()
@@ -336,7 +347,7 @@ class BrainSession:
 
 def handle_client(conn: socket.socket, addr: tuple[str, int], q_path: Path, persist: bool) -> None:
     print(f"[brain] Connected: {addr}")
-    print("[brain] Algorithm: tabular Q-learning + memory/dead-ends/traps + honest grading")
+    print("[brain] Algorithm: tabular Q-learning + memory/traps/landmarks + honest grading (v5-no-items)")
     session = BrainSession(q_path=q_path, persist=persist)
     with conn:
         conn_file = conn.makefile("rwb")
@@ -374,7 +385,7 @@ def serve(
 ) -> None:
     print(f"[brain] ORION RL server listening on {host}:{port}")
     print("[brain] Rewards: exit+100 new+3 progress+5 wall-10 trap-10 repeat-2 idle-3")
-    print("[brain] Memory: avoid revisits except dead-end backtrack; remember traps")
+    print("[brain] Memory: avoid revisits except dead-end backtrack; remember traps; landmarks; no items")
     print("[brain] Waiting for Java BrainClient...")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
