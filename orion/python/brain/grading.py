@@ -2,9 +2,9 @@
 Honest school grading for ORION clears.
 
 100 is hard: needs a shortest-path clear, no wasted revisits, no pits,
-no dead-end re-entries, and a clean vacuum job.
+and no dead-end re-entries.
 Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
-Vacuum (all-or-nothing): +10 if every crumb is collected, else −5 flat.
+Grading era v5-no-items: vacuum/items scoring removed.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ class SchoolGrade:
     trap_penalty: int
     dead_end_reentries: int
     dead_end_penalty: int
-    items_collected: int
-    items_total: int
-    item_bonus: int
-    item_miss_penalty: int
+    items_collected: int  # always 0 in v5
+    items_total: int  # always 0 in v5
+    item_bonus: int  # always 0 in v5
+    item_miss_penalty: int  # always 0 in v5
     score: int
     steps: int
     shortest: int
@@ -51,9 +51,7 @@ class SchoolGrade:
         return (
             f"score {self.score}/100 | base {self.base} | "
             f"revisit -{self.revisit_penalty} | traps {self.trap_hits}x-10 | "
-            f"deadend -{self.dead_end_penalty} | "
-            f"items {self.items_collected}/{self.items_total} "
-            f"(+{self.item_bonus}/-{self.item_miss_penalty})"
+            f"deadend -{self.dead_end_penalty}"
         )
 
 
@@ -67,6 +65,8 @@ def grade_clear(
     items_collected: int = 0,
     items_total: int = 0,
 ) -> SchoolGrade:
+    # items_* ignored in v5-no-items (kept in signature for call-site compatibility).
+    _ = (items_collected, items_total)
     safe_steps = max(int(steps), 1)
     safe_shortest = max(int(shortest), 1)
     ratio = min(1.0, safe_shortest / safe_steps)
@@ -79,21 +79,9 @@ def grade_clear(
     trap_penalty = trap_hits_i * 10
     dead_n = max(0, int(dead_end_reentries))
     dead_end_penalty = min(25, dead_n * 5)
-    collected = max(0, int(items_collected))
-    total = max(0, int(items_total))
-    # All-or-nothing vacuum chore: clean sweep +10, anything left −5 flat.
-    if total <= 0:
-        item_bonus = 0
-        item_miss_penalty = 0
-    elif collected >= total:
-        item_bonus = 10
-        item_miss_penalty = 0
-    else:
-        item_bonus = 0
-        item_miss_penalty = 5
     score = max(
         0,
-        min(100, base - revisit_penalty - trap_penalty - dead_end_penalty + item_bonus - item_miss_penalty),
+        min(100, base - revisit_penalty - trap_penalty - dead_end_penalty),
     )
     return SchoolGrade(
         base=base,
@@ -102,10 +90,10 @@ def grade_clear(
         trap_penalty=trap_penalty,
         dead_end_reentries=dead_n,
         dead_end_penalty=dead_end_penalty,
-        items_collected=collected,
-        items_total=total,
-        item_bonus=item_bonus,
-        item_miss_penalty=item_miss_penalty,
+        items_collected=0,
+        items_total=0,
+        item_bonus=0,
+        item_miss_penalty=0,
         score=score,
         steps=safe_steps,
         shortest=safe_shortest,

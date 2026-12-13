@@ -64,7 +64,7 @@ class QLearningTests(unittest.TestCase):
             self.assertAlmostEqual(loaded.epsilon, 0.2)
 
     def test_actions_constant(self) -> None:
-        self.assertEqual(set(ACTIONS), {"FORWARD", "TURN_LEFT", "TURN_RIGHT", "VACUUM"})
+        self.assertEqual(set(ACTIONS), {"FORWARD", "TURN_LEFT", "TURN_RIGHT"})
 
 
 class DecisionTests(unittest.TestCase):

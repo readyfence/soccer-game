@@ -1,5 +1,5 @@
 """
-ORION decision server — Q-learning brain with memory, traps, vacuum, and honest grading.
+ORION decision server — Q-learning brain with memory, traps, landmarks, and honest grading (v5-no-items).
 
 Protocol: one JSON object per line (see BrainClient on the Java side).
 """
@@ -80,9 +80,7 @@ class BrainSession:
                 wasted_revisits=self.memory.wasted_revisits,
                 trap_hits=self.memory.trap_hits,
                 dead_end_reentries=self.memory.dead_end_reentries,
-                items_collected=self.memory.items_collected,
-                items_total=self.memory.items_total,
-            )
+                            )
             self.last_grade = grade
         result = {
             "episode": self.memory.episode,
@@ -90,7 +88,6 @@ class BrainSession:
             "reward": self.total_reward,
             "reached_exit": reached_exit,
             "grade": grade.as_dict() if grade else None,
-            "items": f"{self.memory.items_collected}/{self.memory.items_total}",
         }
         self.episode_results.append(result)
         if reached_exit:
@@ -131,7 +128,7 @@ class BrainSession:
             self.memory.write_album_file()
             print(
                 f"[brain] Level/layout changed {self.current_level}/{self.current_seed} → {level}/{seed}; "
-                f"epsilon bumped to {self.agent.epsilon:.3f}; pit+landmark+debris memory cleared"
+                f"epsilon bumped to {self.agent.epsilon:.3f}; pit+landmark memory cleared"
             )
         elif self.fail_streak > 0 and self.fail_streak % 5 == 0:
             before = self.agent.epsilon
@@ -217,50 +214,15 @@ class BrainSession:
                 )
                 self.memory.write_album_file()
 
-        # Debris map: remember piles we can see / just scooped.
-        for raw in message.get("items") or []:
-            if not isinstance(raw, dict):
-                continue
-            iid = str(raw.get("id") or "")
-            if not iid:
-                continue
-            self.memory.note_debris_sighting(
-                item_id=iid,
-                kind=str(raw.get("kind") or "debris"),
-                x=int(raw.get("x", x)),
-                y=int(raw.get("y", y)),
-                collected=bool(raw.get("collected", False)),
-            )
-        for raw in message.get("just_picked") or []:
-            if not isinstance(raw, dict):
-                continue
-            iid = str(raw.get("id") or "")
-            if not iid:
-                continue
-            self.memory.mark_debris_collected(
-                iid,
-                kind=str(raw.get("kind") or "debris"),
-                x=int(raw.get("x", x)),
-                y=int(raw.get("y", y)),
-            )
-        if message.get("items_total") is not None or message.get("items_collected") is not None:
-            self.memory.sync_item_counts(
-                int(message.get("items_collected", self.memory.items_collected)),
-                int(message.get("items_total", self.memory.items_total)),
-            )
+        # v5-no-items: ignore any leftover items fields from Java observations.
+        self.memory.clear_debris()
 
         if self.tracker.best_distance is None and exit_x_i is not None and exit_y_i is not None:
             self.tracker.best_distance = manhattan(x, y, exit_x_i, exit_y_i)
 
         state = make_state(message)
-        items_remaining = int(message.get("items_remaining", max(0, self.memory.items_total - self.memory.items_collected)))
-        # Prefer collecting known crumbs before finishing — but still allow exit with a miss penalty.
-        want_chores = items_remaining > 0 and (
-            bool(self.memory.uncollected_debris())
-            or bool(message.get("item_here"))
-            or bool(message.get("item_ahead"))
-        )
-        done = at_exit and not want_chores
+        # v5-no-items: exit finishes immediately (no vacuum chore).
+        done = at_exit
         reward = 0.0
         breakdown = None
 
@@ -293,7 +255,6 @@ class BrainSession:
                 f"| visited={self.memory.visited_count()} | traps={self.memory.trap_hits} "
                 f"| wasted_revisits={self.memory.wasted_revisits} "
                 f"| dead_end_reentries={self.memory.dead_end_reentries} "
-                f"| items={self.memory.items_collected}/{self.memory.items_total} "
                 f"| album={len(self.memory.landmark_album)} "
                 f"| completions={self.successful_completions}"
             )
@@ -386,7 +347,7 @@ class BrainSession:
 
 def handle_client(conn: socket.socket, addr: tuple[str, int], q_path: Path, persist: bool) -> None:
     print(f"[brain] Connected: {addr}")
-    print("[brain] Algorithm: tabular Q-learning + memory/traps/vacuum + honest grading")
+    print("[brain] Algorithm: tabular Q-learning + memory/traps/landmarks + honest grading (v5-no-items)")
     session = BrainSession(q_path=q_path, persist=persist)
     with conn:
         conn_file = conn.makefile("rwb")
@@ -424,7 +385,7 @@ def serve(
 ) -> None:
     print(f"[brain] ORION RL server listening on {host}:{port}")
     print("[brain] Rewards: exit+100 new+3 progress+5 wall-10 trap-10 repeat-2 idle-3")
-    print("[brain] Memory: avoid revisits except dead-end backtrack; remember traps; vacuum crumbs first")
+    print("[brain] Memory: avoid revisits except dead-end backtrack; remember traps; landmarks; no items")
     print("[brain] Waiting for Java BrainClient...")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
         server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

@@ -87,28 +87,24 @@ try things, remember which actions led to better rewards, slowly prefer those ac
 
 More detail: [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md).
 
-## Step 6 — Camera landmarks + vacuum crumbs
+## Step 6 — Camera landmarks
 
-Two overlays sit on top of the maze letters (they are **not** walls):
+Landmarks (★ ● ▲ …) sit on top of the maze letters (they are **not** walls). `CameraDriver` photographs one only when ORION stands on that cell. The brain stores photos in an album and tags landmarks that led into a dead end.
 
-| Overlay | Hardware | What beginners should know |
-|---------|----------|----------------------------|
-| Landmarks (★ ● ▲ …) | `CameraDriver` | Photo only when ORION stands on that cell |
-| Debris (dust / crumb) | `VacuumDriver` | Scooped when ORION steps on it, or faces it and runs `VACUUM` |
+Vacuum/items were removed (`v5-no-items`). `VacuumDriver` remains in the hardware boundary but is unused. School grade:
 
-Debris never sits on pit cells (`T`). The brain tries to vacuum known crumbs **before** finishing at `E`. School grade:
-
-- pits still −10 each
-- vacuum is all-or-nothing: **+10** if every crumb is scooped, else **−5** flat
+- pits −10 each
+- wasted revisits and dead-end re-entries still penalize
+- no vacuum +10/−5 scoring
 
 ## Step 7 — Mission control
 
 `MissionControl` is the loop:
 
-1. Reset robot to `S` (and reset crumb “collected” flags)
-2. Sense (+ camera photo + vacuum counts)
+1. Reset robot to `S`
+2. Sense (+ camera photo)
 3. Ask the brain
-4. Move or `VACUUM`
+4. Move
 5. Update the map / UI
 6. Repeat until exit or max steps
 7. Start the next episode

@@ -173,8 +173,8 @@ public final class SelfChecks {
             RunGrade trapped = RunGrade.grade(10, 10, 0, 2);
             RunGrade waste = RunGrade.grade(20, 10, 5, 0);
             RunGrade deadEnd = RunGrade.grade(10, 10, 0, 0, 2);
-            RunGrade vacuumMiss = RunGrade.grade(10, 10, 0, 0, 0, 2, 3);
-            RunGrade vacuumClean = RunGrade.grade(10, 10, 0, 0, 0, 3, 3);
+            // v5-no-items: leftover item args are ignored (no vacuum scoring).
+            RunGrade noItems = RunGrade.grade(10, 10, 0, 0, 0, 2, 3);
             return perfect.score == 100
                     && trapped.score == 80
                     && trapped.trapPenalty == 20
@@ -182,12 +182,9 @@ public final class SelfChecks {
                     && waste.revisitPenalty > 0
                     && deadEnd.deadEndPenalty == 10
                     && deadEnd.score == 90
-                    && vacuumMiss.itemBonus == 0
-                    && vacuumMiss.itemMissPenalty == 5
-                    && vacuumMiss.score == 95
-                    && vacuumClean.itemBonus == 10
-                    && vacuumClean.itemMissPenalty == 0
-                    && vacuumClean.score == 100; // 100+10 capped
+                    && noItems.itemBonus == 0
+                    && noItems.itemMissPenalty == 0
+                    && noItems.score == 100;
         });
         check("simulated camera photographs landmarks", () -> {
             Maze m = MazeGenerator.generate(15, 13, 42L);
@@ -207,26 +204,24 @@ public final class SelfChecks {
             }
             return m.landmarkCount() >= 3 && saw;
         });
-        check("debris never on pits; vacuum scoops underfoot", () -> {
+        check("v5-no-items: mazes place no debris; VacuumDriver stays unused", () -> {
             Maze m = MazeGenerator.generate(15, 13, 99L);
-            if (m.debrisCount() < 1 || !m.debrisNeverOnPits() || !m.hasPitFreePathStartToExit()) {
+            if (m.debrisCount() != 0 || !m.debrisNeverOnPits() || !m.hasPitFreePathStartToExit()) {
                 return false;
             }
-            orion.maze.DebrisItem first = m.allDebris().get(0);
-            orion.robot.Robot r = new orion.robot.Robot(first.x, first.y, 'E');
+            orion.robot.Robot r = new orion.robot.Robot(m.getStartX(), m.getStartY(), 'E');
             orion.hardware.VacuumDriver vac = orion.hardware.HardwareFactory.createVacuum(
                     orion.hardware.HardwareFactory.Mode.SIMULATED, m, r
             );
-            var pickup = vac.suckHere();
-            return pickup.isPresent()
-                    && pickup.get().id().equals(first.id)
-                    && vac.collectedCount() == 1
-                    && vac.remaining().size() == m.debrisCount() - 1;
+            return vac.suckHere().isEmpty()
+                    && vac.collectedCount() == 0
+                    && vac.totalCount() == 0
+                    && vac.remaining().isEmpty();
         });
-        check("curriculum debris never sits on pits", () -> {
+        check("curriculum mazes have zero debris (v5-no-items)", () -> {
             for (MazeLevel level : MazeLevel.curriculum()) {
                 Maze m = level.getMaze();
-                if (!m.debrisNeverOnPits() || m.debrisCount() < 1) {
+                if (!m.debrisNeverOnPits() || m.debrisCount() != 0) {
                     return false;
                 }
             }

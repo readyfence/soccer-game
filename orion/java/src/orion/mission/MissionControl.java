@@ -301,7 +301,7 @@ public class MissionControl {
                     levelName, levelSeed, episode, step, command, null
             );
 
-            // Landing on the exit does NOT force-finish — brain may still want crumbs first.
+            // Landing on the exit finishes when the brain STOPs (v5-no-items: no vacuum chore).
             if (world.getMaze().isExit(world.getRobot().getX(), world.getRobot().getY())
                     && vacuum.remaining().isEmpty()) {
                 DistanceSensorDriver.SensorReading finalReading = world.getSensors().readAll();

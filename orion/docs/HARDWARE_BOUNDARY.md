@@ -7,7 +7,7 @@ Mission code talks only to four interfaces:
 | `MotorDriver` | `orion.hardware` | Apply `FORWARD` / `TURN_*` / `STOP` |
 | `DistanceSensorDriver` | `orion.hardware` | Front / left / right ranging |
 | `CameraDriver` | `orion.hardware` | Photograph a landmark under ORION's feet |
-| `VacuumDriver` | `orion.hardware` | Scoop dust / crumbs / debris from the floor |
+| `VacuumDriver` | `orion.hardware` | Unused in v5-no-items (interface kept for later hardware) |
 
 ## Implementations
 
@@ -32,12 +32,7 @@ ORION's camera does **not** see the whole maze. When ORION stands on a landmark 
 
 ### Vacuum (beginner note)
 
-Mazes get a few seeded crumbs / dust piles on open floor (never on pits). ORION's vacuum scoops one when:
-
-1. ORION **walks onto** the cell, or
-2. ORION faces a neighboring pile and runs the `VACUUM` action.
-
-The brain remembers where crumbs were seen and tries to collect them **before** racing to the exit. School grade is all-or-nothing: +10 for a clean sweep, −5 if any crumb is left behind.
+`v5-no-items`: mazes do **not** seed crumbs. `VacuumDriver` / `SimulatedVacuum` stay in the tree but mission play ignores them. There is no `VACUUM` brain action and no vacuum score term.
 
 ## Live maze snapshot
 
@@ -46,6 +41,6 @@ While running, Java writes `/tmp/orion-live-maze.json` (override with `ORION_LIV
 - true maze grid, start, exit
 - robot `x` / `y` / heading
 - occupancy (`explored`) and visit trail for the current episode
-- landmarks, traps, and debris items (`items_collected` / `items_total`)
+- landmarks and traps (no items)
 
 The ORION canvas reads that snapshot (or reconstructs an equivalent frame from the forever log) to show maze + score side by side.

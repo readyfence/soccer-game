@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import orion.mapping.OccupancyMap;
-import orion.maze.DebrisItem;
 import orion.maze.Landmark;
 import orion.maze.Maze;
 import orion.maze.RunGrade;
@@ -123,31 +122,10 @@ public final class LiveMazeSnapshot {
             json.append("},");
         }
 
-        int itemsCollected = 0;
-        int itemsTotal = maze.debrisCount();
-        json.append("\"items\":[");
-        boolean firstItem = true;
-        for (DebrisItem item : maze.allDebris()) {
-            if (!firstItem) {
-                json.append(',');
-            }
-            firstItem = false;
-            if (item.isCollected()) {
-                itemsCollected += 1;
-            }
-            json.append('{');
-            appendString(json, "id", item.id);
-            json.append(',');
-            appendString(json, "kind", item.kind);
-            json.append(',');
-            json.append("\"x\":").append(item.x).append(',');
-            json.append("\"y\":").append(item.y).append(',');
-            json.append("\"collected\":").append(item.isCollected());
-            json.append('}');
-        }
-        json.append("],");
-        json.append("\"items_collected\":").append(itemsCollected).append(',');
-        json.append("\"items_total\":").append(itemsTotal).append(',');
+        // v5-no-items: never emit debris overlays (VacuumDriver unused).
+        json.append("\"items\":[],");
+        json.append("\"items_collected\":0,");
+        json.append("\"items_total\":0,");
 
         json.append("\"landmarks\":[");
         boolean firstLandmark = true;

@@ -22,7 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 
-ACTIONS = ("FORWARD", "TURN_LEFT", "TURN_RIGHT", "VACUUM")
+ACTIONS = ("FORWARD", "TURN_LEFT", "TURN_RIGHT")  # VACUUM removed (v5-no-items)
 
 
 class QLearningAgent:

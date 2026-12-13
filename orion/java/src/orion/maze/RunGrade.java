@@ -4,9 +4,9 @@ package orion.maze;
  * Honest school grade for one clear attempt.
  *
  * {@code 100} is hard: needs a shortest-path clear with no wasted revisits,
- * no pits, no dead-end re-entries, and a clean vacuum job.
+ * no pits, and no dead-end re-entries.
  * Pits cost 10 points each. Dead-end re-entries cost 5 each (cap 25).
- * Vacuum is all-or-nothing: +10 if every crumb is collected, else −5 flat.
+ * Grading era {@code v5-no-items}: vacuum/items scoring removed.
  */
 public final class RunGrade {
     public final int base;
@@ -15,6 +15,7 @@ public final class RunGrade {
     public final int trapPenalty;
     public final int deadEndReentries;
     public final int deadEndPenalty;
+    /** Always 0 in v5-no-items (fields kept for JSON compatibility). */
     public final int itemsCollected;
     public final int itemsTotal;
     public final int itemBonus;
@@ -33,7 +34,7 @@ public final class RunGrade {
             int shortest,
             int wastedRevisits
     ) {
-        this(base, revisitPenalty, trapHits, 0, 0, 0, score, steps, shortest, wastedRevisits);
+        this(base, revisitPenalty, trapHits, 0, score, steps, shortest, wastedRevisits);
     }
 
     public RunGrade(
@@ -46,9 +47,24 @@ public final class RunGrade {
             int shortest,
             int wastedRevisits
     ) {
-        this(base, revisitPenalty, trapHits, deadEndReentries, 0, 0, score, steps, shortest, wastedRevisits);
+        this.base = clamp(base, 0, 100);
+        this.revisitPenalty = Math.max(0, revisitPenalty);
+        this.trapHits = Math.max(0, trapHits);
+        this.trapPenalty = this.trapHits * 10;
+        this.deadEndReentries = Math.max(0, deadEndReentries);
+        this.deadEndPenalty = Math.min(25, this.deadEndReentries * 5);
+        this.itemsCollected = 0;
+        this.itemsTotal = 0;
+        this.itemBonus = 0;
+        this.itemMissPenalty = 0;
+        this.steps = Math.max(0, steps);
+        this.shortest = Math.max(1, shortest);
+        this.wastedRevisits = Math.max(0, wastedRevisits);
+        this.score = clamp(score, 0, 100);
     }
 
+    /** Items args ignored in v5-no-items (kept for call-site compatibility). */
+    @Deprecated
     public RunGrade(
             int base,
             int revisitPenalty,
@@ -61,21 +77,7 @@ public final class RunGrade {
             int shortest,
             int wastedRevisits
     ) {
-        this.base = clamp(base, 0, 100);
-        this.revisitPenalty = Math.max(0, revisitPenalty);
-        this.trapHits = Math.max(0, trapHits);
-        this.trapPenalty = this.trapHits * 10;
-        this.deadEndReentries = Math.max(0, deadEndReentries);
-        this.deadEndPenalty = Math.min(25, this.deadEndReentries * 5);
-        this.itemsCollected = Math.max(0, itemsCollected);
-        this.itemsTotal = Math.max(0, itemsTotal);
-        int[] vacuum = vacuumAdjust(this.itemsCollected, this.itemsTotal);
-        this.itemBonus = vacuum[0];
-        this.itemMissPenalty = vacuum[1];
-        this.steps = Math.max(0, steps);
-        this.shortest = Math.max(1, shortest);
-        this.wastedRevisits = Math.max(0, wastedRevisits);
-        this.score = clamp(score, 0, 100);
+        this(base, revisitPenalty, trapHits, deadEndReentries, score, steps, shortest, wastedRevisits);
     }
 
     public static RunGrade grade(
@@ -87,6 +89,17 @@ public final class RunGrade {
             int itemsCollected,
             int itemsTotal
     ) {
+        // itemsCollected/itemsTotal ignored (v5-no-items).
+        return grade(steps, shortest, wastedRevisits, trapHits, deadEndReentries);
+    }
+
+    public static RunGrade grade(
+            int steps,
+            int shortest,
+            int wastedRevisits,
+            int trapHits,
+            int deadEndReentries
+    ) {
         int safeSteps = Math.max(steps, 1);
         int safeShortest = Math.max(shortest, 1);
         double ratio = (double) safeShortest / (double) safeSteps;
@@ -97,43 +110,15 @@ public final class RunGrade {
         int revisitPenalty = Math.min(40, Math.max(0, wastedRevisits) * 3);
         int trapPenalty = Math.max(0, trapHits) * 10;
         int deadPenalty = Math.min(25, Math.max(0, deadEndReentries) * 5);
-        int collected = Math.max(0, itemsCollected);
-        int total = Math.max(0, itemsTotal);
-        int[] vacuum = vacuumAdjust(collected, total);
-        int itemBonus = vacuum[0];
-        int itemMiss = vacuum[1];
-        int score = Math.max(0, Math.min(100,
-                base - revisitPenalty - trapPenalty - deadPenalty + itemBonus - itemMiss));
+        int score = Math.max(0, Math.min(100, base - revisitPenalty - trapPenalty - deadPenalty));
         return new RunGrade(
                 base, revisitPenalty, trapHits, deadEndReentries,
-                collected, total,
                 score, safeSteps, safeShortest, wastedRevisits
         );
     }
 
-    public static RunGrade grade(
-            int steps,
-            int shortest,
-            int wastedRevisits,
-            int trapHits,
-            int deadEndReentries
-    ) {
-        return grade(steps, shortest, wastedRevisits, trapHits, deadEndReentries, 0, 0);
-    }
-
     public static RunGrade grade(int steps, int shortest, int wastedRevisits, int trapHits) {
-        return grade(steps, shortest, wastedRevisits, trapHits, 0, 0, 0);
-    }
-
-    /** {@code [bonus, missPenalty]} — all crumbs = +10, otherwise −5 flat (0/0 when none). */
-    private static int[] vacuumAdjust(int collected, int total) {
-        if (total <= 0) {
-            return new int[] {0, 0};
-        }
-        if (collected >= total) {
-            return new int[] {10, 0};
-        }
-        return new int[] {0, 5};
+        return grade(steps, shortest, wastedRevisits, trapHits, 0);
     }
 
     public String logLine() {
@@ -141,9 +126,7 @@ public final class RunGrade {
                 + " | base " + base
                 + " | revisit -" + revisitPenalty
                 + " | traps " + trapHits + "x-10"
-                + " | deadend -" + deadEndPenalty
-                + " | items " + itemsCollected + "/" + itemsTotal
-                + " (+" + itemBonus + "/-" + itemMissPenalty + ")";
+                + " | deadend -" + deadEndPenalty;
     }
 
     private static int clamp(int v, int lo, int hi) {

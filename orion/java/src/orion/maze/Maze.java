@@ -17,7 +17,7 @@ import java.util.Map;
  *   T  pit (walkable hazard)
  *
  * Landmarks are an overlay (not a grid letter) photographed by the camera.
- * Debris / dust / crumbs are another overlay scooped by the vacuum.
+ * Vacuum/debris overlay exists in code but is unused (v5-no-items).
  *
  * Rows go top → bottom (y increases downward on screen).
  * Columns go left → right (x increases to the right).
@@ -84,8 +84,8 @@ public class Maze {
 
         // Distinctive markers for the camera (junctions + corridors).
         LandmarkPlacer.place(this);
-        // Seeded crumbs / dust for the vacuum attachment.
-        DebrisPlacer.place(this);
+        // Vacuum/items removed (v5-no-items). VacuumDriver remains unused.
+        // DebrisPlacer.place(this);
     }
 
     public void setLandmarks(List<Landmark> marks) {
