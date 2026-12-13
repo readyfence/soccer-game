@@ -164,8 +164,14 @@ public class Dashboard {
 
     public void endEpisode(int episode, int steps, double totalReward, boolean reachedExit) {
         SwingUtilities.invokeLater(() -> {
-            String result = reachedExit ? "reached EXIT" : "ended";
-            appendLog(String.format("Episode %d %s in %d steps (reward %.1f)", episode, result, steps, totalReward));
+            if (reachedExit) {
+                appendLog(String.format(
+                        "ORION GOT THROUGH OK — episode %d in %d steps (reward %.1f)",
+                        episode, steps, totalReward
+                ));
+            } else {
+                appendLog(String.format("Episode %d ended in %d steps (no exit, reward %.1f)", episode, steps, totalReward));
+            }
             graphPanel.commitEpisode(totalReward);
         });
     }

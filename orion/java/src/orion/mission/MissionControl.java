@@ -68,10 +68,12 @@ public class MissionControl {
                     );
                     dashboard.appendLog("No exit yet — keep practicing " + world.getLevel().getName());
                 } else {
-                    System.out.println(
-                            "[mission] Episode " + episode + ": EXIT in " + result.steps
-                                    + " steps on " + world.getLevel().getName()
-                    );
+                    String clearMsg = "ORION GOT THROUGH OK — episode " + episode
+                            + " | level " + world.getLevel().getName()
+                            + " | " + result.steps + " steps";
+                    System.out.println("*** " + clearMsg + " ***");
+                    dashboard.appendLog(clearMsg);
+                    dashboard.setStatus("GOT THROUGH OK");
                 }
                 boolean advanced = curriculum.recordEpisode(result.reachedExit, result.steps);
                 dashboard.setLevelInfo(world.getLevel().getName(), curriculum.statusLine());

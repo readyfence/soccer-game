@@ -61,11 +61,10 @@ public class TerminalDotView {
         if (!enabled) {
             return;
         }
-        if (reachedExit) {
-            System.out.println("Dot reached the exit E in " + steps + " steps!");
-        } else {
+        // MissionControl prints the official "ORION GOT THROUGH OK" update.
+        if (!reachedExit) {
             System.out.println("Episode ended after " + steps + " steps (exit not reached).");
+            System.out.println();
         }
-        System.out.println();
     }
 }
