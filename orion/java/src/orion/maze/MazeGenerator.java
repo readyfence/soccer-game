@@ -98,14 +98,115 @@ public final class MazeGenerator {
         cells[sy][sx] = Maze.START;
         cells[ey][ex] = Maze.EXIT;
 
+        // Sprinkle corridor pits — spread out, never block every route to the exit.
+        placePits(cells, sx, sy, ex, ey, rng);
+
         // If caller asked for an even size, pad one wall column/row so Maze(String[]) matches request.
         String[] rows = toRows(cells, width, height, w, h);
         Maze maze = new Maze(rows);
-        if (!maze.hasPathStartToExit()) {
+        if (!maze.hasPathStartToExit() || !maze.hasPitFreePathStartToExit()) {
             // Extremely unlikely with a carved spanning tree; fall back to a retry with perturbed seed.
             return generate(width, height, seed + 0x9E3779B97F4A7C15L, loops);
         }
         return maze;
+    }
+
+    /**
+     * Place pitfall cells on corridor floors.
+     *
+     * Rules:
+     *  - never on START/EXIT
+     *  - spread across the maze (min Chebyshev distance between pits)
+     *  - always leave at least one pit-free path START → EXIT
+     *  - ORION cannot sense pits ahead of time; they only hurt on contact (−10)
+     */
+    private static void placePits(char[][] cells, int sx, int sy, int ex, int ey, Random rng) {
+        int h = cells.length;
+        int w = cells[0].length;
+        List<int[]> open = new ArrayList<>();
+        for (int y = 1; y < h - 1; y++) {
+            for (int x = 1; x < w - 1; x++) {
+                if (cells[y][x] != Maze.OPEN) {
+                    continue;
+                }
+                if ((x == sx && y == sy) || (x == ex && y == ey)) {
+                    continue;
+                }
+                // Prefer true corridor cells (at least one open neighbor already guaranteed).
+                open.add(new int[] {x, y});
+            }
+        }
+        Collections.shuffle(open, rng);
+        int area = w * h;
+        int target;
+        if (area >= 350) {
+            target = 8;
+        } else if (area >= 240) {
+            target = 6;
+        } else if (area >= 160) {
+            target = 4;
+        } else if (area >= 90) {
+            target = 3;
+        } else {
+            target = 2;
+        }
+        target = Math.min(target, Math.max(1, open.size() / 10));
+        int minSep = area >= 240 ? 4 : 3;
+        List<int[]> placed = new ArrayList<>();
+        for (int[] p : open) {
+            if (placed.size() >= target) {
+                break;
+            }
+            boolean far = true;
+            for (int[] q : placed) {
+                int d = Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+                if (d < minSep) {
+                    far = false;
+                    break;
+                }
+            }
+            if (!far) {
+                continue;
+            }
+            // Tentatively place; keep only if a pit-free route remains.
+            cells[p[1]][p[0]] = Maze.TRAP;
+            if (!pitFreePathExists(cells, sx, sy, ex, ey)) {
+                cells[p[1]][p[0]] = Maze.OPEN;
+                continue;
+            }
+            placed.add(p);
+        }
+    }
+
+    /** BFS treating pits as blocked — used while placing so EXIT stays reachable without pits. */
+    private static boolean pitFreePathExists(char[][] cells, int sx, int sy, int ex, int ey) {
+        int h = cells.length;
+        int w = cells[0].length;
+        boolean[][] seen = new boolean[h][w];
+        java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+        q.add(new int[] {sx, sy});
+        seen[sy][sx] = true;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!q.isEmpty()) {
+            int[] cur = q.removeFirst();
+            if (cur[0] == ex && cur[1] == ey) {
+                return true;
+            }
+            for (int[] d : dirs) {
+                int nx = cur[0] + d[0];
+                int ny = cur[1] + d[1];
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny][nx]) {
+                    continue;
+                }
+                char c = cells[ny][nx];
+                if (c == Maze.WALL || c == Maze.TRAP) {
+                    continue;
+                }
+                seen[ny][nx] = true;
+                q.add(new int[] {nx, ny});
+            }
+        }
+        return false;
     }
 
     /** Default loop count scales gently with maze area so hard tiers stay "snarly". */

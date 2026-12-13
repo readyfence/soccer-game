@@ -3,12 +3,16 @@ Decision helpers for ORION.
 
 Builds a compact state key and chooses an action.
 
-Rule beginners asked for: do not walk onto a cell ORION already visited,
-unless every useful forward option is already visited (then backtrack).
+Memory rules:
+  - Never walk onto a cell already visited unless backtracking out of a dead end.
+  - Never walk onto a remembered pit (learned only after a hit — no foresight).
+  - Backtracking is only allowed when the current cell is a dead end
+    (no open unvisited / non-trap options left).
 """
 
 from __future__ import annotations
 
+from .memory import Memory
 from .q_learning import ACTIONS, QLearningAgent
 
 
@@ -52,47 +56,111 @@ def cell_ahead(x: int, y: int, heading: str) -> tuple[int, int]:
     return x, y
 
 
+def _turn_heading(heading: str, turn: str) -> str:
+    order = "NESW"
+    heading = heading.upper()
+    if heading not in order:
+        return heading
+    idx = order.index(heading)
+    if turn == "TURN_LEFT":
+        return order[(idx - 1) % 4]
+    if turn == "TURN_RIGHT":
+        return order[(idx + 1) % 4]
+    return heading
+
+
 def suggest_actions(
     observation: dict,
     visited: set[tuple[int, int]] | None = None,
     *,
     avoid_revisits: bool = True,
+    memory: Memory | None = None,
 ) -> list[str]:
     """
     Candidate actions for this observation.
 
     - Never FORWARD into a sensed wall (front == 0).
     - Prefer not FORWARD into an already-visited cell.
-    - If that would leave only turning forever with no new ground,
-      allow FORWARD into a visited cell so ORION can backtrack out of a dead end.
+    - Prefer not FORWARD into a known trap.
+    - Only re-allow FORWARD into a visited cell when this cell is a dead end
+      (left and right walls, or memory says dead-end) so ORION can backtrack.
     """
     actions: list[str] = ["TURN_LEFT", "TURN_RIGHT"]
     front = int(observation.get("front", 0))
     if front > 0:
         actions.insert(0, "FORWARD")
 
-    if not avoid_revisits or visited is None or "FORWARD" not in actions:
-        return actions
-
     x = int(observation.get("x", 0))
     y = int(observation.get("y", 0))
     heading = str(observation.get("heading", "N"))
+    left = int(observation.get("left", 0))
+    right = int(observation.get("right", 0))
     nx, ny = cell_ahead(x, y, heading)
 
-    if (nx, ny) in visited:
-        # Drop FORWARD so we don't revisit — unless we'd be stuck with nowhere new.
-        filtered = [a for a in actions if a != "FORWARD"]
-        # If front is open but visited, turning is still useful to seek new cells.
-        # Only re-allow FORWARD when there is no open unvisited alternative:
-        # i.e. left and right are also walls (front was the only move).
-        left = int(observation.get("left", 0))
-        right = int(observation.get("right", 0))
-        if left <= 0 and right <= 0:
-            # Dead end: must backtrack through a visited cell.
-            return actions
-        return filtered or ["TURN_LEFT"]
+    visited_set = visited if visited is not None else (memory.visited if memory else set())
+    known_traps = memory.known_traps if memory is not None else set()
+    at_dead_end = False
+    if memory is not None:
+        at_dead_end = memory.is_dead_end(x, y)
+    # Sensor dead-end: only forward is open (or nothing).
+    sensor_dead_end = front > 0 and left <= 0 and right <= 0
+    if sensor_dead_end:
+        at_dead_end = True
+        if memory is not None:
+            memory.mark_dead_end(x, y)
 
+    if "FORWARD" in actions:
+        ahead = (nx, ny)
+        # Never step into a remembered pit — turn and route around it.
+        # (ORION does not see pits ahead of time; only memory after a hit.)
+        if ahead in known_traps:
+            actions = [a for a in actions if a != "FORWARD"]
+
+        if avoid_revisits and "FORWARD" in actions and ahead in visited_set:
+            # Only allow revisit when backtracking out of a dead end.
+            prev = memory.previous_cell() if memory is not None else None
+            is_backtrack_target = prev is not None and ahead == prev
+            if at_dead_end and is_backtrack_target:
+                pass  # keep FORWARD for legitimate backtrack
+            elif at_dead_end and left <= 0 and right <= 0:
+                # Dead end with only visited ahead — must backtrack even if stack drifted.
+                pass
+            else:
+                actions = [a for a in actions if a != "FORWARD"]
+
+    if not actions:
+        actions = ["TURN_LEFT"]
     return actions
+
+
+def maybe_mark_dead_end(observation: dict, memory: Memory) -> None:
+    """If every open sensor direction is visited or a trap, mark this cell as a dead end."""
+    x = int(observation.get("x", 0))
+    y = int(observation.get("y", 0))
+    heading = str(observation.get("heading", "N"))
+    front = int(observation.get("front", 0))
+    left = int(observation.get("left", 0))
+    right = int(observation.get("right", 0))
+
+    candidates: list[tuple[int, int]] = []
+    if front > 0:
+        candidates.append(cell_ahead(x, y, heading))
+    if left > 0:
+        candidates.append(cell_ahead(x, y, _turn_heading(heading, "TURN_LEFT")))
+    if right > 0:
+        candidates.append(cell_ahead(x, y, _turn_heading(heading, "TURN_RIGHT")))
+
+    if not candidates:
+        memory.mark_dead_end(x, y)
+        return
+
+    useful = [
+        c
+        for c in candidates
+        if c not in memory.visited and c not in memory.known_traps
+    ]
+    if not useful:
+        memory.mark_dead_end(x, y)
 
 
 def decide(
@@ -101,7 +169,15 @@ def decide(
     visited: set[tuple[int, int]] | None = None,
     *,
     avoid_revisits: bool = True,
+    memory: Memory | None = None,
 ) -> str:
+    if memory is not None:
+        maybe_mark_dead_end(observation, memory)
     state = make_state(observation)
-    actions = suggest_actions(observation, visited, avoid_revisits=avoid_revisits)
+    actions = suggest_actions(
+        observation,
+        visited if visited is not None else (memory.visited if memory else None),
+        avoid_revisits=avoid_revisits,
+        memory=memory,
+    )
     return agent.choose_action(state, actions)

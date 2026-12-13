@@ -24,6 +24,7 @@ PROGRESS_BONUS = 5.0
 WALL_PENALTY = -10.0
 REPEAT_PENALTY = -2.0
 INACTIVITY_PENALTY = -3.0
+TRAP_PENALTY = -10.0
 
 # Legitimate thinking: up to this many turns in a row are OK before we call it idle.
 MAX_THINKING_TURNS = 2
@@ -38,6 +39,7 @@ class RewardBreakdown:
     wall: float = 0.0
     repeat: float = 0.0
     inactivity: float = 0.0
+    trap: float = 0.0
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -49,6 +51,7 @@ class RewardBreakdown:
             "wall": self.wall,
             "repeat": self.repeat,
             "inactivity": self.inactivity,
+            "trap": self.trap,
             "notes": list(self.notes),
         }
 
@@ -91,6 +94,7 @@ def score_transition(
     exit_y: int | None,
     tracker: RewardTracker,
     front_open: bool = False,
+    on_trap: bool = False,
 ) -> RewardBreakdown:
     """
     Score the outcome of the last action after arriving at (x, y).
@@ -106,6 +110,11 @@ def score_transition(
     if bumped:
         breakdown.wall = WALL_PENALTY
         breakdown.notes.append("wall")
+
+    # --- Trap ---
+    if on_trap and not at_exit:
+        breakdown.trap = TRAP_PENALTY
+        breakdown.notes.append("trap")
 
     # --- Exit ---
     if at_exit:
@@ -205,6 +214,7 @@ def score_transition(
         + breakdown.wall
         + breakdown.repeat
         + breakdown.inactivity
+        + breakdown.trap
     )
     # Silence unused hint for linters; front_open reserved for future shaping.
     _ = front_open
