@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from brain.decisions import decide, make_state, suggest_actions
+from brain.decisions import cell_ahead, decide, make_state, suggest_actions
 from brain.memory import Memory
 from brain.q_learning import ACTIONS, QLearningAgent
 from brain.rewards import (
@@ -113,12 +113,34 @@ class DecisionTests(unittest.TestCase):
         self.assertIn("L1", make_state(obs))
         self.assertIn("R0", make_state(obs))
 
-    def test_suggest_actions_default(self) -> None:
-        self.assertEqual(set(suggest_actions({})), set(ACTIONS))
+    def test_suggest_actions_blocks_wall(self) -> None:
+        obs = {"x": 1, "y": 1, "heading": "E", "front": 0, "left": 1, "right": 1}
+        self.assertNotIn("FORWARD", suggest_actions(obs, visited=set()))
+
+    def test_suggest_actions_avoids_visited_ahead(self) -> None:
+        obs = {"x": 1, "y": 1, "heading": "E", "front": 2, "left": 1, "right": 1}
+        visited = {(2, 1)}  # cell ahead
+        actions = suggest_actions(obs, visited=visited)
+        self.assertNotIn("FORWARD", actions)
+        self.assertIn("TURN_LEFT", actions)
+
+    def test_suggest_actions_allows_backtrack_in_dead_end(self) -> None:
+        obs = {"x": 1, "y": 1, "heading": "E", "front": 2, "left": 0, "right": 0}
+        visited = {(2, 1)}
+        actions = suggest_actions(obs, visited=visited)
+        self.assertIn("FORWARD", actions)
+
+    def test_cell_ahead(self) -> None:
+        self.assertEqual(cell_ahead(1, 1, "E"), (2, 1))
+        self.assertEqual(cell_ahead(1, 1, "N"), (1, 0))
 
     def test_decide_returns_valid_action(self) -> None:
         agent = QLearningAgent(epsilon=1.0)
-        cmd = decide(agent, {"level": "l", "x": 1, "y": 1, "heading": "E", "front": 2, "left": 1, "right": 1})
+        cmd = decide(
+            agent,
+            {"level": "l", "x": 1, "y": 1, "heading": "E", "front": 2, "left": 1, "right": 1},
+            visited=set(),
+        )
         self.assertIn(cmd, ACTIONS)
 
 

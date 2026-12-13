@@ -81,6 +81,8 @@ This **is** reinforcement learning: the brain gets a reward after each move and 
 **Q-learning in one sentence:**  
 try things, remember which actions led to better rewards, slowly prefer those actions.
 
+**No repeat cells:** ORION will not walk onto a cell it already visited in the same episode, unless it is stuck in a dead end and must backtrack.
+
 **Epsilon-greedy:** most of the time pick the best known action; sometimes pick a random one so ORION keeps exploring.
 
 More detail: [`REINFORCEMENT_LEARNING.md`](REINFORCEMENT_LEARNING.md).

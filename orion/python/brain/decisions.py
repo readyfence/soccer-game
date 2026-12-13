@@ -1,13 +1,10 @@
 """
 Decision helpers for ORION.
 
-Builds a compact "state" string from an observation and optionally
-filters unsafe actions (for example: do not FORWARD into a wall that
-the sensor already sees at distance 0 — unless we want the learner to
-discover bumps itself).
+Builds a compact state key and chooses an action.
 
-We still allow FORWARD into a sensed wall sometimes during early learning
-because bump penalties teach the Q-table. A light filter reduces wasted steps.
+Rule beginners asked for: do not walk onto a cell ORION already visited,
+unless every useful forward option is already visited (then backtrack).
 """
 
 from __future__ import annotations
@@ -19,10 +16,10 @@ def make_state(observation: dict) -> str:
     """
     Turn sensor + pose info into a short key for the Q-table.
 
-    We bucket distances so similar situations share learning:
-      0      -> "0"
-      1      -> "1"
-      2+     -> "2+"
+    Distance buckets:
+      0  -> "0"
+      1  -> "1"
+      2+ -> "2+"
     """
 
     def bucket(distance: int) -> str:
@@ -39,22 +36,70 @@ def make_state(observation: dict) -> str:
     front = bucket(int(observation.get("front", 0)))
     left = bucket(int(observation.get("left", 0)))
     right = bucket(int(observation.get("right", 0)))
-    # Include level + x,y so each maze keeps its own learned routes.
     return f"{level}|{x},{y},{heading},F{front},L{left},R{right}"
 
 
-def suggest_actions(observation: dict, allow_bump_learning: bool = True) -> list[str]:
-    """Return candidate actions for this observation."""
-    actions = list(ACTIONS)
-    if allow_bump_learning:
+def cell_ahead(x: int, y: int, heading: str) -> tuple[int, int]:
+    heading = heading.upper()
+    if heading == "N":
+        return x, y - 1
+    if heading == "E":
+        return x + 1, y
+    if heading == "S":
+        return x, y + 1
+    if heading == "W":
+        return x - 1, y
+    return x, y
+
+
+def suggest_actions(
+    observation: dict,
+    visited: set[tuple[int, int]] | None = None,
+    *,
+    avoid_revisits: bool = True,
+) -> list[str]:
+    """
+    Candidate actions for this observation.
+
+    - Never FORWARD into a sensed wall (front == 0).
+    - Prefer not FORWARD into an already-visited cell.
+    - If that would leave only turning forever with no new ground,
+      allow FORWARD into a visited cell so ORION can backtrack out of a dead end.
+    """
+    actions: list[str] = ["TURN_LEFT", "TURN_RIGHT"]
+    front = int(observation.get("front", 0))
+    if front > 0:
+        actions.insert(0, "FORWARD")
+
+    if not avoid_revisits or visited is None or "FORWARD" not in actions:
         return actions
-    # Safer mode: never try FORWARD when front distance is 0.
-    if int(observation.get("front", 0)) <= 0 and "FORWARD" in actions:
-        actions.remove("FORWARD")
-    return actions or ["TURN_LEFT"]
+
+    x = int(observation.get("x", 0))
+    y = int(observation.get("y", 0))
+    heading = str(observation.get("heading", "N"))
+    nx, ny = cell_ahead(x, y, heading)
+
+    if (nx, ny) in visited:
+        # Drop FORWARD so we don't revisit — unless we'd be stuck with nowhere new.
+        filtered = [a for a in actions if a != "FORWARD"]
+        # If front is open but visited, turning is still useful to seek new cells.
+        # Only re-allow FORWARD when there is no open unvisited alternative:
+        # i.e. left and right are also walls (front was the only move).
+        left = int(observation.get("left", 0))
+        right = int(observation.get("right", 0))
+        if left <= 0 and right <= 0:
+            # Dead end: must backtrack through a visited cell.
+            return actions
+        return filtered or ["TURN_LEFT"]
+
+    return actions
 
 
-def decide(agent: QLearningAgent, observation: dict) -> str:
+def decide(
+    agent: QLearningAgent,
+    observation: dict,
+    visited: set[tuple[int, int]] | None = None,
+) -> str:
     state = make_state(observation)
-    actions = suggest_actions(observation, allow_bump_learning=True)
+    actions = suggest_actions(observation, visited, avoid_revisits=True)
     return agent.choose_action(state, actions)

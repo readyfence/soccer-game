@@ -134,7 +134,8 @@ class BrainSession:
             if self.persist:
                 self.agent.save(self.q_path)
         else:
-            command = decide(self.agent, message)
+            # Do not walk onto a cell already visited this episode (unless stuck).
+            command = decide(self.agent, message, visited=self.memory.visited)
             self.last_state = state
             self.last_action = command
 
