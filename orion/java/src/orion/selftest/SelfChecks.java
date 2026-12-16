@@ -139,11 +139,13 @@ public final class SelfChecks {
             return m.trapCount() >= 1
                     && m.trapCount() <= 3
                     && m.pitsOnlyAtDeadEndTerminals()
+                    && m.noPitsNearExit()
                     && m.hasPathStartToExit()
                     && m.hasPitFreePathStartToExit()
                     && m2.trapCount() >= 2
                     && m2.trapCount() <= 3
                     && m2.pitsOnlyAtDeadEndTerminals()
+                    && m2.noPitsNearExit()
                     && m2.hasPitFreePathStartToExit()
                     && m.isWalkable(m.getStartX(), m.getStartY());
         });
@@ -154,6 +156,9 @@ public final class SelfChecks {
                     return false;
                 }
                 if (!maze.pitsOnlyAtDeadEndTerminals()) {
+                    return false;
+                }
+                if (!maze.noPitsNearExit()) {
                     return false;
                 }
                 if (maze.trapCount() > 3) {

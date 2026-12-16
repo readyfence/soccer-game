@@ -118,7 +118,8 @@ public final class MazeGenerator {
      *  - only the tip cell of a dead-end spur — never mid-corridor / through-path
      *  - only 2–3 tips get pits (seed picks which); remaining dead ends stay plain
      *  - if the maze has fewer than 2–3 terminals, use whatever exists
-     *  - never on START/EXIT; solution path to EXIT never contains a pit
+     *  - never on START/EXIT; never in front of / beside EXIT (Chebyshev ≤ 2)
+     *  - solution path to EXIT never contains a pit
      *  - ORION cannot sense pits ahead of time; they only hurt on contact (−10)
      */
     private static void placePits(char[][] cells, int sx, int sy, int ex, int ey, Random rng) {
@@ -131,6 +132,10 @@ public final class MazeGenerator {
                     continue;
                 }
                 if ((x == sx && y == sy) || (x == ex && y == ey)) {
+                    continue;
+                }
+                // Keep a clear zone around EXIT — no pits in front of the door.
+                if (Math.max(Math.abs(x - ex), Math.abs(y - ey)) <= 2) {
                     continue;
                 }
                 if (openDegree(cells, x, y) == 1) {

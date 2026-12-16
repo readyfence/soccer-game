@@ -408,6 +408,24 @@ public class Maze {
         return true;
     }
 
+    /**
+     * True when no pit sits in front of / beside EXIT (Chebyshev distance ≤ 2).
+     * Keeps the approach clear so the last steps to the door are never a pit tip.
+     */
+    public boolean noPitsNearExit() {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (!isTrap(x, y)) {
+                    continue;
+                }
+                if (Math.max(Math.abs(x - exitX), Math.abs(y - exitY)) <= 2) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Print the maze to the terminal (useful before the GUI exists). */
     public void printToTerminal() {
         for (int y = 0; y < height; y++) {
